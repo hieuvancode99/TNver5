@@ -1,0 +1,40 @@
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Local environment secrets (use .env.example as template)
+.env
+
+# Raw UNSW-BoT-IoT CSV dataset (~493 MB > GitHub 100 MB limit)
+# Note: Pre-built PyG staged graphs in data/staged_graphs/ (~6.5 MB) are kept so the repo runs out-of-the-box.
+data/*.csv
+*.csv
+
+# Runtime edge storage (local HMAC salts, downloaded graphs, deployed checkpoints)
+edge_storage/
+
+# Runtime server storage & dynamically retrained checkpoints
+# Note: Base 4-class pretrained model fed_gat_global_model_4cls.pth at repo root IS tracked.
+models/
+server_storage/
+*.db
+*.sqlite
+*.sqlite3
+.hmac_salt
+
+# Logs, OS & IDE files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

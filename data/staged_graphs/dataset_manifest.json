@@ -1,0 +1,266 @@
+{
+  "csv_path": "D:\\01_Workspace\\TNver5\\data\\UNSW_2018_IoT_Botnet_Final_10_Best.csv",
+  "seed": 42,
+  "num_clients": 3,
+  "class_names": [
+    "Normal",
+    "DDoS",
+    "DoS",
+    "Reconnaissance"
+  ],
+  "edge_feature_cols": [
+    "proto",
+    "stddev",
+    "N_IN_Conn_P_SrcIP",
+    "min",
+    "state_number",
+    "mean",
+    "N_IN_Conn_P_DstIP",
+    "drate",
+    "srate",
+    "max"
+  ],
+  "raw_flow_counts": {
+    "DDoS": 30000,
+    "DoS": 30000,
+    "Reconnaissance": 30000,
+    "Normal": 477
+  },
+  "proto_mapping": {
+    "arp": 0,
+    "icmp": 1,
+    "ipv6-icmp": 2,
+    "tcp": 3,
+    "udp": 4
+  },
+  "reference_scaler": {
+    "mean": [
+      3.440909,
+      0.352627,
+      51.283482,
+      0.48778,
+      2.847576,
+      1.031208,
+      52.937275,
+      8.081774,
+      3002.500977,
+      1.3522
+    ],
+    "scale": [
+      0.904213,
+      0.656268,
+      38.379265,
+      1.119086,
+      1.369489,
+      1.557212,
+      43.979141,
+      103.761543,
+      36810.957031,
+      1.943437
+    ]
+  },
+  "normal_feature_stats": {
+    "proto": {
+      "mean": 0.076842,
+      "std": 1.311405
+    },
+    "stddev": {
+      "mean": -0.475406,
+      "std": 0.292392
+    },
+    "N_IN_Conn_P_SrcIP": {
+      "mean": -0.807896,
+      "std": 0.551823
+    },
+    "min": {
+      "mean": -0.203897,
+      "std": 0.734551
+    },
+    "state_number": {
+      "mean": 0.005219,
+      "std": 0.857075
+    },
+    "mean": {
+      "mean": -0.364836,
+      "std": 0.816623
+    },
+    "N_IN_Conn_P_DstIP": {
+      "mean": -1.002823,
+      "std": 0.25
+    },
+    "drate": {
+      "mean": 0.017485,
+      "std": 1.127398
+    },
+    "srate": {
+      "mean": 0.111674,
+      "std": 1.702369
+    },
+    "max": {
+      "mean": -0.43756,
+      "std": 0.692389
+    }
+  },
+  "clients": {
+    "client1": {
+      "client_index": 1,
+      "domain": "smart_home",
+      "graph_file": "D:\\01_Workspace\\TNver5\\data\\staged_graphs\\client_1_graphs.pt",
+      "filename": "client_1_graphs.pt",
+      "sha256": "355fcd28a5739d9656021bcef04ddd93d71bdb53633ce206380ac533efbc175d",
+      "total_graphs": 400,
+      "train_graphs": 320,
+      "test_graphs": 80,
+      "scaler_mean": [
+        3.463636,
+        0.320883,
+        52.466364,
+        0.501009,
+        2.809091,
+        0.989937,
+        53.21,
+        12.938723,
+        7177.234116,
+        1.285177
+      ],
+      "scaler_scale": [
+        0.849891,
+        0.605103,
+        38.423285,
+        1.079189,
+        1.407741,
+        1.536708,
+        44.161537,
+        154.852847,
+        74084.079982,
+        1.904764
+      ]
+    },
+    "client2": {
+      "client_index": 2,
+      "domain": "smart_factory",
+      "graph_file": "D:\\01_Workspace\\TNver5\\data\\staged_graphs\\client_2_graphs.pt",
+      "filename": "client_2_graphs.pt",
+      "sha256": "6b14c0ac4a0ca6d44fcff73ddb55e00c3ac39899358f020be70a849ad8679d14",
+      "total_graphs": 400,
+      "train_graphs": 320,
+      "test_graphs": 80,
+      "scaler_mean": [
+        3.417273,
+        0.384521,
+        49.382727,
+        0.490691,
+        2.815,
+        1.082657,
+        51.624545,
+        3.868029,
+        915.069633,
+        1.441609
+      ],
+      "scaler_scale": [
+        0.956068,
+        0.694589,
+        38.110734,
+        1.157293,
+        1.275237,
+        1.605709,
+        43.652678,
+        61.048537,
+        21300.575124,
+        2.012841
+      ]
+    },
+    "client3": {
+      "client_index": 3,
+      "domain": "smart_hospital",
+      "graph_file": "D:\\01_Workspace\\TNver5\\data\\staged_graphs\\client_3_graphs.pt",
+      "filename": "client_3_graphs.pt",
+      "sha256": "45932e300acd8ac384769543dee8af81ba1a221a89b120371fe6a6e7727e187a",
+      "total_graphs": 400,
+      "train_graphs": 320,
+      "test_graphs": 80,
+      "scaler_mean": [
+        3.441818,
+        0.352477,
+        52.001364,
+        0.471641,
+        2.918636,
+        1.02103,
+        53.977273,
+        7.438571,
+        915.199609,
+        1.329814
+      ],
+      "scaler_scale": [
+        0.90668,
+        0.669111,
+        38.603774,
+        1.120775,
+        1.425488,
+        1.529219,
+        44.12321,
+        95.383259,
+        15048.209773,
+        1.912707
+      ]
+    }
+  },
+  "server_base_replay": {
+    "path": "D:\\01_Workspace\\TNver5\\data\\staged_graphs\\server_base_replay.pt",
+    "sha256": "8fe19be4b4b8108e63e9e4fce012e4b93a65a6f355bd0b3504724516e99c67a2",
+    "train_graphs": 192,
+    "val_graphs": 96
+  },
+  "base_model_verification": {
+    "model_path": "D:\\01_Workspace\\TNver5\\fed_gat_global_model_4cls.pth",
+    "model_sha256": "c076cb957074cd6ab476be5fadee9f4d4c5e72652ac3ec22b54461705aa15d85",
+    "global_test": {
+      "accuracy": 93.75,
+      "macro_precision": 93.96,
+      "macro_recall": 93.48,
+      "macro_f1": 93.64,
+      "num_graphs": 240,
+      "per_class": {
+        "Normal": {
+          "support": 78,
+          "accuracy": 96.15
+        },
+        "DDoS": {
+          "support": 54,
+          "accuracy": 92.59
+        },
+        "DoS": {
+          "support": 54,
+          "accuracy": 98.15
+        },
+        "Reconnaissance": {
+          "support": 54,
+          "accuracy": 87.04
+        }
+      }
+    },
+    "classification_report": "                precision    recall  f1-score   support\n\n        Normal     0.9259    0.9615    0.9434        78\n          DDoS     0.9434    0.9259    0.9346        54\n           DoS     0.9298    0.9815    0.9550        54\nReconnaissance     0.9592    0.8704    0.9126        54\n\n      accuracy                         0.9375       240\n     macro avg     0.9396    0.9348    0.9364       240\n  weighted avg     0.9382    0.9375    0.9371       240\n",
+    "server_replay_val": {
+      "accuracy": 95.83,
+      "macro_f1": 95.83,
+      "num_graphs": 96
+    },
+    "per_client_test": {
+      "client1": {
+        "accuracy": 98.75,
+        "macro_f1": 98.61,
+        "num_graphs": 80
+      },
+      "client2": {
+        "accuracy": 93.75,
+        "macro_f1": 93.45,
+        "num_graphs": 80
+      },
+      "client3": {
+        "accuracy": 88.75,
+        "macro_f1": 88.54,
+        "num_graphs": 80
+      }
+    }
+  }
+}

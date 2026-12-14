@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TNver5 — Fleet Health & Live Alerts</title>
+  <link rel="stylesheet" href="/static/layout.css" />
+</head>
+<body>
+  <aside id="sidebar" class="sidebar"></aside>
+  <div class="main-wrap">
+    <header id="topbar" class="topbar"></header>
+    <main class="content">
+      <div class="ro-banner">
+        <strong>FLEET TELEMETRY &amp; ACTIVE DEFENSE MONITOR</strong> — Không có nút giả lập tấn công (100% lưu lượng thật từ Kali Linux). Điều hành huấn luyện lại tại <a href="/retrain" style="color:#38bdf8">/retrain</a> hoặc Terminal CLI <code>socctl</code>.
+      </div>
+
+      <!-- Dynamic Fleet-Wide 2-Tier Red/Amber Alert Banner -->
+      <div id="fleet-alert-banner"></div>
+
+      <div class="page-header">
+        <div>
+          <h2>Giám sát Toàn đội 3 Miền IoT (Fleet Health &amp; Live Alert Stream)</h2>
+          <p>Trạng thái thời gian thực của Smart Home (:9001), Smart Factory (:9002) và Smart Hospital (:9003)</p>
+        </div>
+        <div id="fleet-unblock-all-wrap"></div>
+      </div>
+
+      <section id="fleet-grid" class="grid-3"></section>
+
+      <section class="card mt-16">
+        <div class="card-title">
+          <span>Luồng Sự kiện &amp; Cảnh báo Thời gian thực (Live Alert Stream — PostgreSQL)</span>
+          <span class="badge cyan" id="alert-count">0 sự kiện</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Client / Miền</th>
+              <th>Loại sự kiện</th>
+              <th>Phân loại</th>
+              <th>OOD</th>
+              <th>Mitigated</th>
+              <th>Độ tin cậy</th>
+            </tr>
+          </thead>
+          <tbody id="alerts-body"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    TN5.mountShell("/fleet");
+
+    window.unblockFleetIP = async (clientId, target) => {
+      try {
+        await fetch(`/api/fleet/clients/${encodeURIComponent(clientId)}/unblock`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target }),
+        });
+        await load();
+        TN5.refreshTopbar();
+      } catch (_) {}
+    };
+
+    function meter(label, val, maxText, pct, warn = 60, crit = 80) {
+      const cls = pct >= crit ? "red" : pct >= warn ? "amber" : "green";
+      return `
+        <div class="meter-row">
+          <div class="meter-label"><span>${label}</span><span class="mono">${val} ${maxText}</span></div>
+          <div class="meter-track"><div class="meter-fill ${cls}" style="width:${Math.min(100, pct)}%"></div></div>
+        </div>`;
+    }
+
+    function renderFleet(data) {
+      const clients = data.clients || [];
+
+      // Compute Fleet-Wide Alert Banner (2-tier red/amber)
+      const isoList = clients.filter((c) => c.status === "AFFECTED_ISOLATED");
+      const atkList = clients.filter((c) => (c.telemetry || {}).alert_level === "UNDER_ATTACK");
+      const defList = clients.filter((c) => (c.telemetry || {}).alert_level === "DEFENDING");
+      const totalBlockedRules = clients.reduce((acc, c) => acc + ((c.telemetry || {}).active_mitigations || []).length, 0);
+
+      const bannerWrap = document.getElementById("fleet-alert-banner");
+      if (isoList.length > 0 || atkList.length > 0) {
+        const parts = [];
+        if (isoList.length > 0) {
+          parts.push(`🔴 SỰ CỐ CHƯA BIẾT — ĐÃ CÔ LẬP: ${isoList.map((c) => `${c.client_id} (${c.domain})`).join(", ")}`);
+        }
+        if (atkList.length > 0) {
+          parts.push(`🚨 ĐANG BỊ TẤN CÔNG & CHẶN CHỦ ĐỘNG: ${atkList.map((c) => `${c.client_id} [${(c.telemetry || {}).last_attack_class || "Attack"}]`).join(", ")}`);
+        }
+        bannerWrap.innerHTML = `
+          <div class="alert-banner red">
+            <div><span class="dot red" style="margin-right:8px"></span>${TN5.esc(parts.join("  |  "))}</div>
+            <div style="display:flex;gap:8px;align-items:center">
+              ${isoList.length > 0 ? `<a href="/retrain" class="btn btn-purple" style="padding:5px 11px;font-size:12px;text-decoration:none">Mở Studio Huấn luyện lại</a>` : ""}
+              ${totalBlockedRules > 0 ? `<button class="btn-unblock-sm" style="padding:5px 11px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn toàn đội (${totalBlockedRules} IP)</button>` : ""}
+            </div>
+          </div>`;
+      } else if (defList.length > 0) {
+        bannerWrap.innerHTML = `
+          <div class="alert-banner amber">
+            <div>🛡 ĐANG PHÒNG THỦ CHỦ ĐỘNG: ${defList.map((c) => `${c.client_id} (${((c.telemetry || {}).active_mitigations || []).length} IP)`).join(", ")} đang giữ luật chặn trong Blocklist.</div>
+            <button class="btn-unblock-sm" style="padding:5px 11px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn toàn đội</button>
+          </div>`;
+      } else {
+        bannerWrap.innerHTML = "";
+      }
+
+      document.getElementById("fleet-unblock-all-wrap").innerHTML = totalBlockedRules > 0
+        ? `<button class="btn btn-amber" style="padding:6px 12px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn toàn đội (${totalBlockedRules} IP)</button>`
+        : "";
+
+      const grid = document.getElementById("fleet-grid");
+      grid.innerHTML = clients.map((c) => {
+        const t = c.telemetry || {};
+        const mitList = t.active_mitigations || [];
+        const alertLvl = t.alert_level || (c.status === "AFFECTED_ISOLATED" ? "ISOLATED" : mitList.length > 0 ? "DEFENDING" : "HEALTHY");
+        const isIso = alertLvl === "ISOLATED";
+        const isAtk = alertLvl === "UNDER_ATTACK";
+        const isDef = alertLvl === "DEFENDING";
+
+        const cardCls = (isIso || isAtk) ? "danger-pulse" : isDef ? "warn-defend" : "healthy";
+        const badgeCls = (isIso || isAtk) ? "red" : isDef ? "amber" : "green";
+        const badgeTxt = isIso
+          ? "🔴 AFFECTED_ISOLATED"
+          : isAtk
+          ? `🚨 ĐANG BỊ TẤN CÔNG (${t.last_attack_class || "ATK"})`
+          : isDef
+          ? `🛡 ĐANG PHÒNG THỦ (${mitList.length} IP)`
+          : "● HEALTHY";
+
+        const fe = c.fedeval_metrics || {};
+        const mits = mitList
+          .map((m) => `
+            <span class="mit-pill-wrap">
+              <span class="mono">${TN5.esc(m.ip_masked)}</span>
+              <span>${TN5.esc(m.attack_class)} (${m.blocked_count})</span>
+              <button class="btn-unblock-sm" onclick="unblockFleetIP('${TN5.esc(c.client_id)}', '${TN5.esc(m.ip_masked)}')">× Gỡ chặn</button>
+            </span>`)
+          .join("");
+
+        return `
+          <div class="card ${cardCls}">
+            <div class="card-title">
+              <span>${TN5.esc(c.display_name || c.client_id)} <span class="mono" style="color:#94a3b8">(${TN5.esc(c.domain)})</span></span>
+              <span class="badge ${badgeCls}">${TN5.esc(badgeTxt)}</span>
+            </div>
+            <div class="flex-between mb-12" style="font-size:12px;color:#94a3b8">
+              <span>Gateway: <strong class="mono" style="color:#e2e8f0">:${c.gateway_port}</strong></span>
+              <span>Model: <strong style="color:#38bdf8">v${c.model_version}</strong> (${(c.class_names || []).length} lớp)</span>
+              <span>Đồ thị: <strong>${c.local_graph_count || 0}</strong></span>
+            </div>
+            ${meter("TCP Connection Pool", `${t.conn_pool_active || 0}/${t.conn_pool_max || 24}`, `(${(t.conn_pool_pct || 0).toFixed(0)}%)`, t.conn_pool_pct || 0)}
+            ${meter("POST Body Buffer", `${t.body_buffer_active || 0}/${t.body_buffer_max || 16}`, `(${(t.body_buffer_pct || 0).toFixed(0)}%)`, t.body_buffer_pct || 0)}
+            ${meter("UDP Telemetry Drop", `${(t.telemetry_drop_pct || 0).toFixed(1)}%`, `(Q:${t.udp_queue_depth || 0}/${t.udp_queue_max || 128})`, t.telemetry_drop_pct || 0, 15, 35)}
+            ${meter("Gateway CPU Load", `${(t.cpu_load_pct || 0).toFixed(1)}%`, "", t.cpu_load_pct || 0, 70, 90)}
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;font-size:11.5px;background:#080d1a;padding:8px;border-radius:8px;">
+              <div>HTTP 200: <strong style="color:#86efac">${t.http_200_count || 0}</strong></div>
+              <div>HTTP 503: <strong style="color:${(t.http_503_count || 0) > 0 ? '#ef4444' : '#fca5a5'}">${t.http_503_count || 0}</strong></div>
+              <div>Auth Lock: <strong style="color:${t.account_locked ? '#ef4444' : '#86efac'}">${t.account_locked ? '423 LOCK' : 'OK'}</strong></div>
+              <div>404/5s: <strong>${t.http_404_5s || 0}</strong></div>
+              <div>SQLi/500: <strong style="color:${(t.injection_hits_5s || 0) > 0 ? '#ef4444' : '#94a3b8'}">${t.injection_hits_5s || 0}</strong></div>
+              <div>Mitigated: <strong style="color:#38bdf8">${t.mitigated_total || 0}</strong></div>
+            </div>
+            <div style="margin-top:10px;font-size:12px;">
+              <div class="flex-between" style="margin-bottom:4px">
+                <span style="color:#94a3b8">Active Mitigation:</span>
+                ${mitList.length > 0 ? `<button class="btn-unblock-sm" onclick="unblockFleetIP('${TN5.esc(c.client_id)}', null)">Gỡ tất cả</button>` : ""}
+              </div>
+              <div>${mits || '<span style="color:#64748b">Không có IP bị chặn</span>'}</div>
+            </div>
+            ${fe.accuracy !== undefined ? `<div style="margin-top:8px;font-size:11.5px;color:#86efac">FedEval v${fe.version}: <strong>${fe.accuracy}% Acc</strong> | Macro F1: ${fe.macro_f1}% (${fe.num_graphs} đồ thị cục bộ)</div>` : ""}
+          </div>`;
+      }).join("");
+
+      const alerts = data.alerts || [];
+      document.getElementById("alert-count").textContent = `${alerts.length} sự kiện`;
+      const tbody = document.getElementById("alerts-body");
+      tbody.innerHTML = alerts.length === 0
+        ? `<tr><td colspan="7" class="empty-state">Chưa có cảnh báo tấn công nào. Hệ thống đang vận hành an toàn.</td></tr>`
+        : alerts.map((a) => {
+            const isCrit = a.event_type === "INCIDENT_TRIGGERED";
+            const evCls = isCrit ? "red" : a.mitigated ? "red" : a.is_ood ? "amber" : "cyan";
+            const rowCls = (isCrit || a.mitigated) ? "row-attack" : a.is_ood ? "row-ood" : "";
+            return `<tr class="${rowCls}">
+              <td class="mono">${TN5.esc((a.created_at || "").replace("T", " ").slice(0, 19))}</td>
+              <td><strong>${TN5.esc(a.client_id)}</strong> <span style="color:#94a3b8">(${TN5.esc(a.domain)})</span></td>
+              <td><span class="badge ${evCls}">${TN5.esc(a.event_type)}</span></td>
+              <td><strong>${TN5.esc(a.predicted_class)}</strong></td>
+              <td>${a.is_ood ? '<span class="badge amber">OOD</span>' : 'In-Dist'}</td>
+              <td>${a.mitigated ? '<span class="badge green">BLOCKED</span>' : '-'}</td>
+              <td class="mono">${(Number(a.confidence || 0) * 100).toFixed(1)}%</td>
+            </tr>`;
+          }).join("");
+    }
+
+    async function load() {
+      const res = await fetch("/api/fleet/state");
+      if (res.ok) renderFleet(await res.json());
+    }
+    load();
+    setInterval(load, 2000);
+    TN5.onMessage(() => load());
+  </script>
+</body>
+</html>

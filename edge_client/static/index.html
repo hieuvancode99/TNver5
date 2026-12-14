@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TNver5 — Edge Client Telemetry & Active Defense</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="ro-banner">
+      <strong>EDGE CLIENT LIVE TELEMETRY &amp; FIREWALL MONITOR</strong> — Không có nút giả lập tấn công (100% lưu lượng thật từ Kali Linux). 0 Byte lưu lượng thô rời khỏi thiết bị Edge.
+    </div>
+
+    <!-- Dynamic 2-tier Red/Amber Alert Banner -->
+    <div id="alert-banner" class="alert-banner"></div>
+
+    <header class="header">
+      <div>
+        <h1 id="edge-title">Edge Client Node</h1>
+        <p id="edge-sub" class="muted">Đang tải thông tin miền IoT...</p>
+      </div>
+      <div class="chips" id="edge-chips"></div>
+    </header>
+
+    <section class="grid-2">
+      <div class="card" id="card-gateway">
+        <div class="card-head">
+          <h3>Tài nguyên IoT Gateway Thời gian thực</h3>
+          <span id="gw-live-pill" class="badge green">Ổn định</span>
+        </div>
+        <div id="gw-meters"></div>
+        <div id="gw-counters" class="counter-grid"></div>
+      </div>
+
+      <div class="card" id="card-xai">
+        <div class="card-head">
+          <h3>Giải thích Đồ thị Cục bộ — Local Graph XAI Subgraph</h3>
+          <span id="xai-class-badge" class="badge cyan">Chờ cảnh báo</span>
+        </div>
+        <div class="xai-legend">
+          <span><strong style="color:#ef4444">●</strong> Nguồn tấn công (IP che cục bộ)</span>
+          <span><strong style="color:#38bdf8">◆</strong> IoT Gateway đích</span>
+          <span><strong style="color:#64748b">●</strong> Cảm biến nền</span>
+          <span><strong style="color:#ef4444">━━▶</strong> Luồng tấn công trọng yếu</span>
+          <span><strong style="color:#475569">╌╌▶</strong> Lưu lượng nền</span>
+        </div>
+        <div id="xai-box" class="svg-box"></div>
+        <div id="xai-metrics" class="xai-metrics-row"></div>
+        <div id="xai-explain"></div>
+      </div>
+    </section>
+
+    <section class="grid-2 mt-16">
+      <div class="card" id="card-mitigation">
+        <div class="card-head">
+          <h3>Active Mitigation Blocklist (Surgical Defense)</h3>
+          <button id="btn-unblock-all" class="btn-unblock-all" style="display:none" onclick="unblockIP(null)">Gỡ chặn tất cả</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Nguồn (Masked)</th>
+              <th>Lớp Tấn công</th>
+              <th>Chế độ</th>
+              <th>Đã chặn</th>
+              <th>Tin cậy</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="mit-body"></tbody>
+        </table>
+      </div>
+
+      <div class="card" id="card-detections">
+        <div class="card-head">
+          <h3>Nhật ký Suy luận BotnetGAT + Dual-Space OOD</h3>
+          <span class="muted" id="det-summary"></span>
+        </div>
+        <div style="max-height:280px;overflow-y:auto">
+          <table>
+            <thead><tr><th>Thời gian</th><th>Dự đoán</th><th>OOD</th><th>Beh L2</th><th>Mitigated</th></tr></thead>
+            <tbody id="det-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tnver5_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tnver5}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tnver5_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-tnver5_soc}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - tnver5_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tnver5} -d ${POSTGRES_DB:-tnver5_soc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  tnver5_pgdata:

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TNver5 — Flower FL & Model Lineage</title>
+  <link rel="stylesheet" href="/static/layout.css" />
+</head>
+<body>
+  <aside id="sidebar" class="sidebar"></aside>
+  <div class="main-wrap">
+    <header id="topbar" class="topbar"></header>
+    <main class="content">
+      <div class="ro-banner">
+        <strong>FEDERATED LEARNING &amp; MODEL LINEAGE (READ-ONLY)</strong> — Giám sát cổng Flower gRPC (<code>:8080</code>), lịch sử vòng <code>FedAvg</code> (<code>socctl fl-round</code>) và phả hệ phiên bản mô hình <code>v1 → v2 → v3</code> kèm kết quả <strong>Federated Evaluation</strong> cục bộ (0 byte dữ liệu rời Edge).
+      </div>
+      <div class="page-header">
+        <div>
+          <h2>Học Liên kết (Flower FedAvg) &amp; Phả hệ Phiên bản Mô hình</h2>
+          <p>Theo dõi tiến hóa Global Schema và độ chính xác đánh giá phân tán trên 3 miền IoT</p>
+        </div>
+      </div>
+
+      <section class="grid-3" id="fl-kpis"></section>
+
+      <section class="card mt-16">
+        <div class="card-title"><span>Phả hệ Phiên bản Mô hình (PostgreSQL <code>model_versions</code>)</span></div>
+        <table>
+          <thead><tr><th>Version</th><th>Nguồn sinh</th><th>Global Class Schema</th><th>SHA-256</th><th>Federated Evaluation (Client Khỏe mạnh)</th></tr></thead>
+          <tbody id="models-body"></tbody>
+        </table>
+      </section>
+
+      <section class="card mt-16">
+        <div class="card-title"><span>Lịch sử các Vòng Flower FedAvg (Chế độ 1 — PostgreSQL <code>fl_rounds</code>)</span></div>
+        <table>
+          <thead><tr><th>Round</th><th>Target Model</th><th>Clients Tham gia (HEALTHY)</th><th>Bỏ qua (ISOLATED)</th><th>Avg Loss</th><th>FedEval Acc</th><th>Macro F1</th></tr></thead>
+          <tbody id="fl-rounds-body"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    TN5.mountShell("/fl");
+    async function load() {
+      const res = await fetch("/api/fl/state");
+      if (!res.ok) return;
+      const d = await res.json();
+      const connected = d.flower_connected_clients || [];
+      document.getElementById("fl-kpis").innerHTML = `
+        <div class="card ${d.flower_running ? 'healthy' : 'danger'}"><div style="font-size:12px;color:#94a3b8">Flower gRPC Server</div><div class="kpi-val" style="color:${d.flower_running ? '#22c55e' : '#ef4444'}">${d.flower_running ? 'ONLINE' : 'OFFLINE'}</div><div class="kpi-sub">Port gRPC :${d.flower_port}</div></div>
+        <div class="card"><div style="font-size:12px;color:#94a3b8">Flower Clients Đã kết nối</div><div class="kpi-val" style="color:#38bdf8">${connected.length} / 3</div><div class="kpi-sub">${connected.join(", ") || "Chờ kết nối gRPC"}</div></div>
+        <div class="card"><div style="font-size:12px;color:#94a3b8">Tổng Phiên bản Mô hình</div><div class="kpi-val">${(d.model_versions || []).length}</div><div class="kpi-sub">Bảo toàn trọng số 4 lớp gốc</div></div>
+      `;
+
+      const mvs = d.model_versions || [];
+      document.getElementById("models-body").innerHTML = mvs.map((m) => {
+        const classes = (m.class_names || []).map((c, i) => `<span class="badge ${i < 4 ? 'cyan' : 'purple'}">${TN5.esc(c)}</span>`).join(" ");
+        const feEntries = Object.entries(m.fedeval_results || {}).map(([cid, v]) =>
+          `<div><strong>${TN5.esc(cid)}</strong> (${TN5.esc(v.domain)}): <span style="color:#86efac">${v.accuracy}% Acc</span> · F1 ${v.macro_f1}% (${v.num_graphs} graphs)</div>`
+        ).join("") || `<span style="color:#64748b">-</span>`;
+        return `<tr>
+          <td><strong style="color:#38bdf8">v${m.version}</strong></td>
+          <td class="mono">${TN5.esc(m.origin_source)}</td>
+          <td>${classes}</td>
+          <td class="mono" style="color:#94a3b8">${TN5.esc((m.sha256 || "-").slice(0, 16))}</td>
+          <td style="font-size:12px">${feEntries}</td>
+        </tr>`;
+      }).join("");
+
+      const rounds = d.fl_rounds || [];
+      document.getElementById("fl-rounds-body").innerHTML = rounds.length === 0
+        ? `<tr><td colspan="7" class="empty-state">Chưa chạy vòng FedAvg nào. Chạy <code>socctl fl-round --rounds 2</code> để thực thi Chế độ 1.</td></tr>`
+        : rounds.map((r) => `
+          <tr>
+            <td class="mono"><strong>#${r.round_number}</strong></td>
+            <td class="mono">v${r.model_version}</td>
+            <td>${(r.participating_clients || []).map((c) => `<span class="badge green">${TN5.esc(c)}</span>`).join(" ")}</td>
+            <td>${(r.skipped_clients || []).map((c) => `<span class="badge amber">${TN5.esc(c)}</span>`).join(" ") || "-"}</td>
+            <td class="mono">${Number(r.avg_loss).toFixed(4)}</td>
+            <td class="mono" style="color:#86efac"><strong>${Number(r.global_acc).toFixed(2)}%</strong></td>
+            <td class="mono">${Number(r.macro_f1).toFixed(2)}%</td>
+          </tr>`).join("");
+    }
+    load();
+    setInterval(load, 3000);
+    TN5.onMessage(() => load());
+  </script>
+</body>
+</html>

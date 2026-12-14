@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TNver5 — M10 XAI Benchmark (Edge vs Cloud)</title>
+  <link rel="stylesheet" href="/static/layout.css" />
+</head>
+<body>
+  <aside id="sidebar" class="sidebar"></aside>
+  <div class="main-wrap">
+    <header id="topbar" class="topbar"></header>
+    <main class="content">
+      <div class="ro-banner">
+        <strong>M10 XAI EVALUATION &amp; EDGE-VS-CLOUD LATENCY LAB (READ-ONLY)</strong> — Số liệu thực nghiệm đánh giá <code>Fidelity+</code>, <code>Fidelity-</code>, <code>Sparsity</code>, <code>HitRate</code> trên tập Test UNSW 4 lớp &amp; so sánh thời gian sinh giải thích tại <strong>Edge (1-thread CPU, 0ms mạng)</strong> so với <strong>Cloud Compute</strong> và <strong>Cloud End-to-End</strong>. Chạy <code>socctl benchmark-xai</code> để cập nhật.
+      </div>
+      <div class="page-header">
+        <div>
+          <h2>Đánh giá Độ tin cậy XAI &amp; So sánh Thời gian Sinh Giải thích Edge vs Cloud</h2>
+          <p>Đáp ứng trực tiếp yêu cầu thực hành số 4 &amp; số 5 của Đề tài 141 - M10</p>
+        </div>
+        <span class="badge cyan" id="batch-badge">Chưa có phiên benchmark</span>
+      </div>
+
+      <section class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>So sánh Thời gian Sinh Giải thích — GNNExplainer (ms)</span></div>
+          <div id="chart-gnn" class="svg-box" style="height:260px"></div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>So sánh Thời gian Sinh Giải thích — Attention Rollout (ms)</span></div>
+          <div id="chart-att" class="svg-box" style="height:260px"></div>
+        </div>
+      </section>
+
+      <section class="card mt-16">
+        <div class="card-title"><span>Bảng Số liệu Chi tiết XAI M10 Theo Từng Domain (PostgreSQL <code>xai_benchmarks</code>)</span></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Client / Domain</th>
+              <th>Phương pháp XAI</th>
+              <th>Mẫu</th>
+              <th>Fidelity+</th>
+              <th>Fidelity-</th>
+              <th>Sparsity (%)</th>
+              <th>HitRate (%)</th>
+              <th>Edge 1T (ms)</th>
+              <th>Cloud Comp (ms)</th>
+              <th>Cloud E2E (ms)</th>
+            </tr>
+          </thead>
+          <tbody id="bench-body"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    TN5.mountShell("/benchmark");
+
+    function renderGroupedBar(containerId, rows) {
+      const el = document.getElementById(containerId);
+      if (!rows || rows.length === 0) {
+        el.innerHTML = `<div class="empty-state" style="padding-top:95px">Chưa có dữ liệu. Chạy <code>socctl benchmark-xai --samples 12</code> trên Terminal Server.</div>`;
+        return;
+      }
+      const W = 540, H = 250, padL = 52, padR = 20, padT = 28, padB = 46;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxVal = Math.max(10, ...rows.flatMap((r) => [r.edge_latency_ms, r.cloud_compute_ms, r.cloud_e2e_ms])) * 1.15;
+      const groupW = plotW / rows.length;
+      const barW = Math.min(30, groupW * 0.24);
+
+      const bars = rows.map((r, idx) => {
+        const gx = padL + idx * groupW + groupW * 0.14;
+        const vals = [
+          { v: r.edge_latency_ms, c: "#f59e0b", lbl: "Edge" },
+          { v: r.cloud_compute_ms, c: "#38bdf8", lbl: "Cloud" },
+          { v: r.cloud_e2e_ms, c: "#a78bfa", lbl: "E2E" },
+        ];
+        return vals.map((item, j) => {
+          const h = (item.v / maxVal) * plotH;
+          const x = gx + j * (barW + 5);
+          const y = padT + plotH - h;
+          return `
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${item.c}"/>
+            <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="Consolas,monospace">${item.v.toFixed(1)}</text>`;
+        }).join("") + `
+          <text x="${(gx + barW * 1.5 + 5).toFixed(1)}" y="${H - 22}" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">${TN5.esc(r.domain)}</text>
+          <text x="${(gx + barW * 1.5 + 5).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#94a3b8" font-size="9.5">${TN5.esc(r.client_id)}</text>`;
+      }).join("");
+
+      el.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:100%">
+          <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#334155"/>
+          <g font-size="10" fill="#cbd5e1">
+            <rect x="${padL}" y="8" width="10" height="10" fill="#f59e0b" rx="2"/><text x="${padL + 14}" y="17">Edge (1T, 0ms net)</text>
+            <rect x="${padL + 135}" y="8" width="10" height="10" fill="#38bdf8" rx="2"/><text x="${padL + 149}" y="17">Cloud Compute</text>
+            <rect x="${padL + 255}" y="8" width="10" height="10" fill="#a78bfa" rx="2"/><text x="${padL + 269}" y="17">Cloud E2E (Net+Comp)</text>
+          </g>
+          ${bars}
+        </svg>`;
+    }
+
+    async function load() {
+      const res = await fetch("/api/benchmark/results");
+      if (!res.ok) return;
+      const d = await res.json();
+      document.getElementById("batch-badge").textContent = d.latest_batch_id ? `Batch: ${d.latest_batch_id}` : "Chưa có benchmark";
+      const rows = (d.latest_rows || []).slice().sort((a, b) => a.client_id.localeCompare(b.client_id));
+      renderGroupedBar("chart-gnn", rows.filter((r) => r.method === "GNNExplainer"));
+      renderGroupedBar("chart-att", rows.filter((r) => r.method === "Attention_Rollout"));
+
+      document.getElementById("bench-body").innerHTML = rows.length === 0
+        ? `<tr><td colspan="10" class="empty-state">Chưa có dữ liệu benchmark. Chạy <code>socctl benchmark-xai --samples 12</code>.</td></tr>`
+        : rows.map((r) => `
+          <tr>
+            <td><strong>${TN5.esc(r.client_id)}</strong> (${TN5.esc(r.domain)})</td>
+            <td><span class="badge ${r.method === 'GNNExplainer' ? 'purple' : 'cyan'}">${TN5.esc(r.method)}</span></td>
+            <td class="mono">${r.samples}</td>
+            <td class="mono" style="color:#86efac"><strong>${Number(r.fidelity_plus).toFixed(4)}</strong></td>
+            <td class="mono">${Number(r.fidelity_minus).toFixed(4)}</td>
+            <td class="mono">${Number(r.sparsity).toFixed(1)}%</td>
+            <td class="mono">${Number(r.hit_rate).toFixed(1)}%</td>
+            <td class="mono" style="color:#fde68a"><strong>${Number(r.edge_latency_ms).toFixed(1)}</strong></td>
+            <td class="mono" style="color:#38bdf8">${Number(r.cloud_compute_ms).toFixed(1)}</td>
+            <td class="mono" style="color:#a78bfa">${Number(r.cloud_e2e_ms).toFixed(1)}</td>
+          </tr>`).join("");
+    }
+    load();
+    setInterval(load, 4000);
+    TN5.onMessage(() => load());
+  </script>
+</body>
+</html>

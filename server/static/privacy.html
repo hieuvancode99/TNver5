@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TNver5 — Cross-Domain Privacy Audit</title>
+  <link rel="stylesheet" href="/static/layout.css" />
+</head>
+<body>
+  <aside id="sidebar" class="sidebar"></aside>
+  <div class="main-wrap">
+    <header id="topbar" class="topbar"></header>
+    <main class="content">
+      <div class="ro-banner">
+        <strong>CROSS-DOMAIN PRIVACY BOUNDARY MONITOR (READ-ONLY)</strong> — Minh chứng trực tiếp cơ chế <strong>Subgraph-Only Privacy</strong> (XAI Data Minimization + HMAC-SHA256 cục bộ + Nhiễu DP σ=0.05).
+      </div>
+      <div class="page-header">
+        <div>
+          <h2>Kiểm toán Biên Riêng tư Đa Miền (Privacy Compliance Audit)</h2>
+          <p>Đáp ứng yêu cầu lý thuyết M10: "Vấn đề riêng tư khi giải thích trên dữ liệu phân tán đa miền"</p>
+        </div>
+      </div>
+
+      <section class="grid-4" id="priv-kpis"></section>
+
+      <section class="grid-2 mt-16" id="policy-grid"></section>
+
+      <section class="card mt-16">
+        <div class="card-title"><span>Nhật ký Kiểm toán Gói tin Gửi từ Edge về Cloud (PostgreSQL)</span></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Client / Domain</th>
+              <th>Loại truyền dữ liệu</th>
+              <th>Cạnh gốc → Xuất</th>
+              <th>Cắt tỉa XAI (%)</th>
+              <th>DP σ</th>
+              <th>Raw IP Rò rỉ</th>
+              <th>Payload Rò rỉ</th>
+              <th>Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody id="audit-body"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  <script src="/static/common.js"></script>
+  <script>
+    TN5.mountShell("/privacy");
+    async function load() {
+      const res = await fetch("/api/privacy/audits");
+      if (!res.ok) return;
+      const d = await res.json();
+      const s = d.summary || {};
+      document.getElementById("priv-kpis").innerHTML = `
+        <div class="card healthy"><div style="font-size:12px;color:#94a3b8">Địa chỉ IP thật rò rỉ</div><div class="kpi-val" style="color:#22c55e">${s.total_raw_ips_leaked ?? 0}</div><div class="kpi-sub">Quét regex IPv4 toàn bộ payload JSON</div></div>
+        <div class="card healthy"><div style="font-size:12px;color:#94a3b8">Payload ứng dụng rò rỉ</div><div class="kpi-val" style="color:#22c55e">${s.total_payload_bytes_leaked ?? 0} B</div><div class="kpi-sub">Tuyệt đối không gửi PCAP / HTTP body</div></div>
+        <div class="card"><div style="font-size:12px;color:#94a3b8">Cạnh nội bộ cắt tỉa TB (XAI)</div><div class="kpi-val" style="color:#38bdf8">${(s.avg_subgraph_pruned_pct ?? 0).toFixed(1)}%</div><div class="kpi-sub">Subgraph-Only Data Minimization</div></div>
+        <div class="card"><div style="font-size:12px;color:#94a3b8">Tổng phiên đã kiểm toán</div><div class="kpi-val">${s.total_transfers_audited ?? 0}</div><div class="kpi-sub">Lưu vết bền vững trên PostgreSQL</div></div>
+      `;
+      const bp = d.boundary_policy || {};
+      document.getElementById("policy-grid").innerHTML = `
+        <div class="card">
+          <div class="card-title"><span style="color:#38bdf8">Những gì Cloud Server ĐƯỢC phép nhận</span></div>
+          <ul style="padding-left:18px;line-height:1.8;font-size:13px;color:#cbd5e1">
+            ${(bp.received_by_cloud || []).map((x) => `<li>${TN5.esc(x)}</li>`).join("")}
+          </ul>
+        </div>
+        <div class="card healthy">
+          <div class="card-title"><span style="color:#86efac">Những gì TUYỆT ĐỐI KHÔNG rời khỏi Edge Client (= 0)</span></div>
+          <ul style="padding-left:18px;line-height:1.8;font-size:13px;color:#cbd5e1">
+            ${(bp.never_leaves_edge || []).map((x) => `<li>${TN5.esc(x)}</li>`).join("")}
+          </ul>
+        </div>
+      `;
+      const audits = d.audits || [];
+      document.getElementById("audit-body").innerHTML = audits.length === 0
+        ? `<tr><td colspan="9" class="empty-state">Chưa có bản ghi kiểm toán nào.</td></tr>`
+        : audits.map((a) => `
+          <tr>
+            <td class="mono">${TN5.esc((a.created_at || "").replace("T", " ").slice(0, 19))}</td>
+            <td><strong>${TN5.esc(a.client_id)}</strong> (${TN5.esc(a.domain)})</td>
+            <td><span class="badge cyan">${TN5.esc(a.transfer_type)}</span></td>
+            <td class="mono">${a.edges_original} → ${a.edges_exported}</td>
+            <td class="mono" style="color:#38bdf8"><strong>${Number(a.edges_pruned_pct).toFixed(1)}%</strong></td>
+            <td class="mono">${a.dp_sigma}</td>
+            <td><span class="badge ${a.raw_ips_leaked === 0 ? 'green' : 'red'}">${a.raw_ips_leaked}</span></td>
+            <td><span class="badge green">${a.payload_bytes_leaked} B</span></td>
+            <td style="color:#94a3b8">${TN5.esc(a.notes)}</td>
+          </tr>`).join("");
+    }
+    load();
+    setInterval(load, 3000);
+    TN5.onMessage(() => load());
+  </script>
+</body>
+</html>
