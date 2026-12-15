@@ -104,6 +104,7 @@ def create_graph_from_window(
     y = torch.tensor([label_id], dtype=torch.long)
     edge_y = torch.tensor(window_df["attack"].values.astype(np.int64), dtype=torch.long)
 
+    # Privacy-by-Design: never store raw IPv4 addresses (`ip_list`) in staged graph packages on Server.
     return Data(
         x=x,
         edge_index=edge_index,
@@ -111,7 +112,6 @@ def create_graph_from_window(
         y=y,
         edge_y=edge_y,
         cat_name=cat_name,
-        ip_list=unique_ips.tolist(),
     )
 
 

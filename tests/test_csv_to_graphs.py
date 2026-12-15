@@ -95,6 +95,7 @@ def test_csv_to_graphs_synthetic_comma_delimiter(tmp_path: Path):
         assert g0.edge_attr.shape[1] == 10
         assert g0.edge_index.shape[0] == 2
         assert hasattr(g0, "edge_y") and hasattr(g0, "split")
+        assert all(not hasattr(g, "ip_list") for g in graphs), "Staged client graphs on Server must not store raw ip_list"
 
     replay_path = Path(manifest["server_base_replay"]["path"])
     assert replay_path.exists()
@@ -142,6 +143,7 @@ def test_real_unsw_staged_graphs_and_xai_metrics():
     # Verify Hybrid XAI + Subgraph-Only Privacy pruning + thread-controlled Edge vs Cloud timing
     model, _ = load_model_checkpoint(BASE_MODEL_PATH, device="cpu")
     c1_graphs = torch.load(manifest["clients"]["client1"]["graph_file"], weights_only=False)
+    assert all(not hasattr(g, "ip_list") for g in c1_graphs), "Staged client1 graphs must not store raw ip_list"
     atk_graph = next(g for g in c1_graphs if g.split == "test" and int(g.y.item()) in (1, 2, 3))
 
     grad_scores, grad_ms = compute_edge_grad_x_input(model, atk_graph, target_cls=int(atk_graph.y.item()))
