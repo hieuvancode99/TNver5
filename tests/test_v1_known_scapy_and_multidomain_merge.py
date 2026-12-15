@@ -376,8 +376,9 @@ def test_xai_rollout_high_fidelity_privacy_split_and_unblock_alert_levels(tmp_pa
     scores, lat_ms = compute_attention_rollout(model, g)
     metrics = eval_subgraph_metrics(model, g, scores, target_cls=3)
 
-    # 1. Fixed multi-edge Attention Rollout must achieve high Fidelity+ (not 0.0015!) and clean Sparsity
-    assert metrics["fidelity_plus"] >= 0.70, f"Low Fidelity+: {metrics}"
+    # 1. Standard Yuan et al. Fidelity+ (high) and Fidelity- (low) + clean Sparsity
+    assert metrics["fidelity_plus"] >= 0.70, f"Low standard Fidelity+: {metrics}"
+    assert metrics["fidelity_minus"] <= 0.25, f"High standard Fidelity-: {metrics}"
     assert 30.0 <= metrics["sparsity"] <= 80.0, f"Unexpected Sparsity: {metrics}"
 
     # 2. Cloud view (include_local_masked_ip=False): 0 IP leakage, aggregated directed arrow, Vietnamese explanation

@@ -27,7 +27,8 @@ from shared.schemas import (
     utc_now_iso,
 )
 from shared.xai_engine import (
-    compute_attention_rollout,
+    compute_edge_grad_x_input,
+    compute_hybrid_rollout,
     compute_hybrid_xai,
     eval_subgraph_metrics,
     extract_important_subgraph,
@@ -123,10 +124,11 @@ class DefenseWorker:
         # Record OOD + prune Subgraph-Only Privacy sample for potential Incident Report
         if ood_ctx.is_ood:
             self.health_monitor.record_unknown_ood(ood_ctx)
-            edge_scores, lat_ms = compute_attention_rollout(
+            # Under OOD (unknown attack with no trained logit yet), use Baseline-Anchored Hybrid_Rollout
+            edge_scores, lat_ms = compute_hybrid_rollout(
                 snap.model, graph, device=self.model_store.device
             )
-            pruned_sub, _ = extract_important_subgraph(graph, edge_scores, threshold=0.42)
+            pruned_sub, _ = extract_important_subgraph(graph, edge_scores, threshold=0.52)
             ser_graph = self.anonymizer.serialize_pruned_graph(
                 pruned_sub, original_edge_count=graph.num_edges, add_dp_noise=True
             )
@@ -140,7 +142,7 @@ class DefenseWorker:
                 graph,
                 edge_scores,
                 metrics,
-                method="Attention_Rollout",
+                method="Hybrid_Rollout",
                 latency_ms=lat_ms,
                 predicted_class="Unknown_OOD",
                 confidence=confidence,
@@ -153,7 +155,7 @@ class DefenseWorker:
                 graph,
                 edge_scores,
                 metrics,
-                method="Attention_Rollout",
+                method="Hybrid_Rollout",
                 latency_ms=lat_ms,
                 predicted_class="Unknown_OOD",
                 confidence=confidence,
@@ -198,8 +200,9 @@ class DefenseWorker:
 
         # Case 2: In-Distribution Known Attack (pred != Normal) -> Activate Surgical Active Mitigation!
         if pred_name != "Normal":
-            edge_scores, lat_ms = compute_attention_rollout(
-                snap.model, graph, device=self.model_store.device
+            # In-Distribution known attack: use 100% pure model Edge_GradXInput attribution (<5ms CPU)
+            edge_scores, lat_ms = compute_edge_grad_x_input(
+                snap.model, graph, target_cls=pred_id, device=self.model_store.device
             )
             attacker_ips = extract_top_source_ips(
                 graph, edge_scores, top_k=2, exclude_prefixes=("10.0.",)
@@ -223,7 +226,7 @@ class DefenseWorker:
                 graph,
                 edge_scores,
                 metrics,
-                method="Attention_Rollout",
+                method="Edge_GradXInput",
                 latency_ms=lat_ms,
                 predicted_class=pred_name,
                 confidence=confidence,
@@ -236,7 +239,7 @@ class DefenseWorker:
                 graph,
                 edge_scores,
                 metrics,
-                method="Attention_Rollout",
+                method="Edge_GradXInput",
                 latency_ms=lat_ms,
                 predicted_class=pred_name,
                 confidence=confidence,
@@ -310,17 +313,22 @@ class DefenseWorker:
             # Flush whatever is in the extractor right now
             g_fallback = self.flow_extractor.pop_graph()
             if g_fallback is not None and g_fallback.num_edges > 0:
-                sc, _ = compute_attention_rollout(snap.model, g_fallback, device=self.model_store.device)
+                sc, _ = compute_hybrid_rollout(snap.model, g_fallback, device=self.model_store.device)
                 pruned, _ = extract_important_subgraph(g_fallback, sc)
                 ser = self.anonymizer.serialize_pruned_graph(
                     pruned, original_edge_count=g_fallback.num_edges, add_dp_noise=True
                 )
                 buffered.append((g_fallback, sc, ser))
 
-        # Run deep Hybrid XAI (GNNExplainer + Attention Rollout) on the most representative incident graph
+        # Run deep Hybrid XAI (Dual-Objective GNNExplainer + Hybrid_Rollout) on the representative OOD incident graph
         rep_graph, rep_scores, _ = buffered[-1]
         hybrid_scores, lat_ms = compute_hybrid_xai(
-            snap.model, rep_graph, gnn_epochs=50, device=self.model_store.device
+            snap.model,
+            rep_graph,
+            gnn_epochs=80,
+            target_cls=ood_ctx.nearest_class_id,
+            is_ood=True,
+            device=self.model_store.device,
         )
         metrics = eval_subgraph_metrics(
             snap.model,

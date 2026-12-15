@@ -391,7 +391,7 @@ def prepare_data_pipeline(
         per_client_manifest[cid_str] = {
             "client_index": c_idx + 1,
             "domain": CLIENT_CONFIGS.get(cid_str, {}).get("domain", f"domain_{c_idx + 1}"),
-            "graph_file": str(client_file),
+            "graph_file": _to_portable_path(client_file, out_dir),
             "filename": client_file.name,
             "sha256": file_sha,
             "total_graphs": len(client_graphs),
@@ -438,7 +438,8 @@ def prepare_data_pipeline(
         replay_eval = evaluate_model_on_graphs(model, server_replay_val, BASE_CLASS_NAMES)
         per_client_eval: Dict[str, Any] = {}
         for cid_str, info in per_client_manifest.items():
-            c_graphs = torch.load(info["graph_file"], weights_only=False)
+            c_path = _resolve_portable_path(info["graph_file"], out_dir, info.get("filename"))
+            c_graphs = torch.load(c_path, weights_only=False)
             c_test = [g for g in c_graphs if getattr(g, "split", "test") == "test"]
             ev = evaluate_model_on_graphs(model, c_test, BASE_CLASS_NAMES)
             per_client_eval[cid_str] = {
@@ -447,7 +448,7 @@ def prepare_data_pipeline(
                 "num_graphs": ev["num_graphs"],
             }
         base_eval = {
-            "model_path": str(model_path),
+            "model_path": _to_portable_path(model_path, out_dir),
             "model_sha256": ckpt_info["sha256"],
             "global_test": {
                 k: v for k, v in global_eval.items() if k != "classification_report"
@@ -466,7 +467,7 @@ def prepare_data_pipeline(
         )
 
     manifest: Dict[str, Any] = {
-        "csv_path": str(resolved_csv),
+        "csv_path": _to_portable_path(resolved_csv, out_dir),
         "seed": seed,
         "num_clients": num_clients,
         "class_names": list(BASE_CLASS_NAMES),
@@ -480,7 +481,8 @@ def prepare_data_pipeline(
         "normal_feature_stats": normal_feature_stats,
         "clients": per_client_manifest,
         "server_base_replay": {
-            "path": str(replay_path),
+            "path": _to_portable_path(replay_path, out_dir),
+            "filename": replay_path.name,
             "sha256": replay_sha,
             "train_graphs": len(server_replay_train),
             "val_graphs": len(server_replay_val),
@@ -490,12 +492,89 @@ def prepare_data_pipeline(
 
     manifest_path = out_dir / "dataset_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    manifest["manifest_path"] = str(manifest_path)
-    return manifest
+    resolved = _resolve_manifest_paths(manifest, out_dir)
+    resolved["manifest_path"] = str(manifest_path)
+    return resolved
+
+
+def _to_portable_path(path: Path, staged_dir: Path) -> str:
+    """Convert a path to a portable POSIX relative string (never hardcode drive letters)."""
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(PROJECT_ROOT.resolve()).as_posix()
+    except ValueError:
+        pass
+    try:
+        return resolved.relative_to(staged_dir.resolve()).as_posix()
+    except ValueError:
+        return resolved.name
+
+
+def _resolve_portable_path(
+    raw_path: Optional[str],
+    staged_dir: Path,
+    fallback_filename: Optional[str] = None,
+) -> Path:
+    """Resolve a manifest path across machines/OSes (supports relative, staged_dir, or legacy absolute)."""
+    candidates: List[Path] = []
+    if raw_path:
+        norm_raw = str(raw_path).replace("\\", "/")
+        p = Path(raw_path)
+        if p.is_absolute():
+            candidates.append(p)
+        else:
+            candidates.append(PROJECT_ROOT / norm_raw)
+            candidates.append(staged_dir / norm_raw)
+        candidates.append(staged_dir / Path(norm_raw).name)
+        candidates.append(PROJECT_ROOT / Path(norm_raw).name)
+    if fallback_filename:
+        candidates.append(staged_dir / fallback_filename)
+    for c in candidates:
+        if c.exists():
+            return c.resolve()
+    if fallback_filename:
+        return (staged_dir / fallback_filename).resolve()
+    if raw_path:
+        p = Path(str(raw_path).replace("\\", "/"))
+        return p if p.is_absolute() else (PROJECT_ROOT / p).resolve()
+    return staged_dir.resolve()
+
+
+def _resolve_manifest_paths(manifest: Dict[str, Any], staged_dir: Path) -> Dict[str, Any]:
+    """Return a copy of manifest with all file paths resolved for the current machine."""
+    out = json.loads(json.dumps(manifest))
+    if out.get("csv_path"):
+        out["csv_path"] = str(_resolve_portable_path(out["csv_path"], staged_dir))
+    for _, c_info in out.get("clients", {}).items():
+        fname = c_info.get("filename") or (
+            Path(str(c_info.get("graph_file", "")).replace("\\", "/")).name or None
+        )
+        c_info["graph_file"] = str(
+            _resolve_portable_path(c_info.get("graph_file"), staged_dir, fallback_filename=fname)
+        )
+        if fname:
+            c_info["filename"] = fname
+    replay = out.get("server_base_replay")
+    if isinstance(replay, dict):
+        rfname = replay.get("filename") or "server_base_replay.pt"
+        replay["path"] = str(
+            _resolve_portable_path(replay.get("path"), staged_dir, fallback_filename=rfname)
+        )
+        replay["filename"] = rfname
+    bmv = out.get("base_model_verification")
+    if isinstance(bmv, dict) and bmv.get("model_path"):
+        bmv["model_path"] = str(
+            _resolve_portable_path(
+                bmv["model_path"], PROJECT_ROOT, fallback_filename=BASE_MODEL_PATH.name
+            )
+        )
+    return out
 
 
 def load_dataset_manifest(staged_dir: Optional[Path] = None) -> Optional[Dict[str, Any]]:
-    path = (staged_dir or STAGED_GRAPHS_DIR) / "dataset_manifest.json"
+    base_dir = Path(staged_dir or STAGED_GRAPHS_DIR)
+    path = base_dir / "dataset_manifest.json"
     if not path.exists():
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return _resolve_manifest_paths(raw, base_dir)

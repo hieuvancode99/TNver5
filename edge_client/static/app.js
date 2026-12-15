@@ -257,8 +257,8 @@
 
     document.getElementById("xai-metrics").innerHTML = sub
       ? `
-        <div><div class="muted">Fidelity+</div><strong style="color:${sub.fidelity_plus >= 0.5 ? '#86efac' : '#fde68a'}">${Number(sub.fidelity_plus || 0).toFixed(3)}</strong></div>
-        <div><div class="muted">Fidelity-</div><strong>${Number(sub.fidelity_minus || 0).toFixed(3)}</strong></div>
+        <div><div class="muted">Fidelity+ (↑)</div><strong style="color:${Number(sub.fidelity_plus || 0) >= 0.30 ? '#86efac' : '#fde68a'}">${Number(sub.fidelity_plus || 0).toFixed(3)}</strong></div>
+        <div><div class="muted">Fidelity- (↓)</div><strong style="color:${Number(sub.fidelity_minus || 0) <= 0.15 ? '#86efac' : '#fde68a'}">${Number(sub.fidelity_minus || 0).toFixed(3)}</strong></div>
         <div><div class="muted">Sparsity</div><strong style="color:#38bdf8">${Number(sub.sparsity || 0).toFixed(1)}%</strong></div>
         <div><div class="muted">Độ trễ XAI</div><strong style="color:#fde68a">${Number(sub.latency_ms || 0).toFixed(1)} ms</strong></div>`
       : `<div style="grid-column:1/-1;color:#64748b">Chờ dữ liệu XAI...</div>`;

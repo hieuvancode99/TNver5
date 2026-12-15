@@ -32,8 +32,8 @@
               <th>Nguồn</th>
               <th>Nhãn giải thích</th>
               <th>Phương pháp XAI</th>
-              <th>Fidelity+</th>
-              <th>Fidelity-</th>
+              <th>Fidelity+ (↑)</th>
+              <th>Fidelity- (↓)</th>
               <th>Sparsity</th>
               <th>Latency (ms)</th>
             </tr>
@@ -68,8 +68,8 @@
             ${TN5.renderSubgraphSVG(sub, 480, 260)}
             ${sub ? `
               <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;font-size:11.5px;text-align:center;background:#080d1a;padding:8px;border-radius:8px;">
-                <div><div style="color:#94a3b8">Fidelity+</div><strong style="color:${Number(sub.fidelity_plus || 0) >= 0.5 ? '#86efac' : '#fde68a'}">${Number(sub.fidelity_plus || 0).toFixed(3)}</strong></div>
-                <div><div style="color:#94a3b8">Fidelity-</div><strong>${Number(sub.fidelity_minus || 0).toFixed(3)}</strong></div>
+                <div><div style="color:#94a3b8">Fidelity+ (↑)</div><strong style="color:${Number(sub.fidelity_plus || 0) >= 0.30 ? '#86efac' : '#fde68a'}">${Number(sub.fidelity_plus || 0).toFixed(3)}</strong></div>
+                <div><div style="color:#94a3b8">Fidelity- (↓)</div><strong style="color:${Number(sub.fidelity_minus || 0) <= 0.15 ? '#86efac' : '#fde68a'}">${Number(sub.fidelity_minus || 0).toFixed(3)}</strong></div>
                 <div><div style="color:#94a3b8">Sparsity</div><strong style="color:#38bdf8">${Number(sub.sparsity || 0).toFixed(1)}%</strong></div>
                 <div><div style="color:#94a3b8">Latency</div><strong style="color:#fde68a">${Number(sub.latency_ms || 0).toFixed(1)} ms</strong></div>
               </div>
@@ -89,8 +89,8 @@
             <td><span class="badge ${r.source_kind === 'INCIDENT' ? 'red' : 'purple'}">${TN5.esc(r.source_kind)}</span></td>
             <td><strong>${TN5.esc(r.predicted_class)}</strong></td>
             <td class="mono">${TN5.esc(r.method)}</td>
-            <td class="mono" style="color:#86efac">${Number(r.fidelity_plus).toFixed(4)}</td>
-            <td class="mono">${Number(r.fidelity_minus).toFixed(4)}</td>
+            <td class="mono" style="color:${Number(r.fidelity_plus) >= 0.30 ? '#86efac' : '#fde68a'}">${Number(r.fidelity_plus).toFixed(4)}</td>
+            <td class="mono" style="color:${Number(r.fidelity_minus) <= 0.15 ? '#86efac' : '#fca5a5'}">${Number(r.fidelity_minus).toFixed(4)}</td>
             <td class="mono">${Number(r.sparsity).toFixed(1)}%</td>
             <td class="mono">${Number(r.latency_ms).toFixed(1)}</td>
           </tr>`).join("");

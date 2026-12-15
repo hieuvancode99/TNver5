@@ -77,11 +77,26 @@ class BotnetGAT(nn.Module):
         edge_attr: Optional[torch.Tensor] = None,
         batch: Optional[torch.Tensor] = None,
         return_attention: bool = False,
+        edge_weight: Optional[torch.Tensor] = None,
     ) -> Union[torch.Tensor, Tuple[torch.Tensor, List[Tuple[torch.Tensor, torch.Tensor]]]]:
         if batch is None:
             batch = torch.zeros(x.size(0), dtype=torch.long, device=x.device)
 
+        # Resolve optional differentiable edge mask: either explicit `edge_weight`
+        # (from Dual-Objective GNNExplainer) or PyG's attached `gat1._edge_mask`.
+        eff_weight: Optional[torch.Tensor] = None
+        if edge_weight is not None and edge_index.numel() > 0:
+            eff_weight = edge_weight.to(device=x.device, dtype=x.dtype).view(-1)
+        elif (
+            getattr(self.gat1, "_explain", False)
+            and getattr(self.gat1, "_edge_mask", None) is not None
+            and edge_index.numel() > 0
+        ):
+            raw_m = self.gat1._edge_mask[: edge_index.size(1)]
+            eff_weight = raw_m.sigmoid() if getattr(self.gat1, "_apply_sigmoid", True) else raw_m
+
         node_emb = F.elu(self.node_encoder(x))
+        active_node_deg: Optional[torch.Tensor] = None
 
         if edge_attr is not None and edge_index.numel() > 0:
             src, dst = edge_index[0], edge_index[1]
@@ -91,34 +106,60 @@ class BotnetGAT(nn.Module):
                 x.size(0), edge_emb.size(1), device=x.device, dtype=edge_emb.dtype
             )
             deg = torch.zeros(x.size(0), 1, device=x.device, dtype=edge_emb.dtype)
-            ones = torch.ones(edge_emb.size(0), 1, device=x.device, dtype=edge_emb.dtype)
 
-            node_edge_sum.index_add_(0, src, edge_emb)
-            node_edge_sum.index_add_(0, dst, edge_emb)
-            deg.index_add_(0, src, ones)
-            deg.index_add_(0, dst, ones)
-            node_edge_mean = node_edge_sum / deg.clamp(min=1.0)
+            if eff_weight is not None:
+                w = eff_weight.unsqueeze(-1)
+                node_edge_sum.index_add_(0, src, edge_emb * w)
+                node_edge_sum.index_add_(0, dst, edge_emb * w)
+                deg.index_add_(0, src, w)
+                deg.index_add_(0, dst, w)
+                node_edge_mean = node_edge_sum / deg.clamp(min=1e-6)
+                active_node_deg = deg
+            else:
+                ones = torch.ones(edge_emb.size(0), 1, device=x.device, dtype=edge_emb.dtype)
+                node_edge_sum.index_add_(0, src, edge_emb)
+                node_edge_sum.index_add_(0, dst, edge_emb)
+                deg.index_add_(0, src, ones)
+                deg.index_add_(0, dst, ones)
+                node_edge_mean = node_edge_sum / deg.clamp(min=1.0)
         else:
             node_edge_mean = torch.zeros_like(node_emb)
 
         h = torch.cat([node_emb, node_edge_mean], dim=-1)
         h = F.dropout(h, p=0.1, training=self.training)
+        ea_eff = (
+            edge_attr * eff_weight.unsqueeze(-1)
+            if (eff_weight is not None and edge_attr is not None and edge_index.numel() > 0)
+            else edge_attr
+        )
+
+        def _pool_graph(node_h: torch.Tensor) -> torch.Tensor:
+            if (
+                edge_weight is not None
+                and active_node_deg is not None
+                and int(batch.max().item()) == 0
+            ):
+                node_w = active_node_deg.clamp(min=0.0, max=1.0)
+                mean_p = (node_h * node_w).sum(dim=0, keepdim=True) / node_w.sum().clamp(min=1e-6)
+                max_p = (node_h * node_w + (1.0 - node_w) * (-1e4)).max(dim=0, keepdim=True).values
+                return torch.cat([mean_p, max_p], dim=-1)
+            return torch.cat([global_mean_pool(node_h, batch), global_max_pool(node_h, batch)], dim=-1)
 
         if return_attention:
             h, (ei1, alpha1) = self.gat1(
-                h, edge_index, edge_attr=edge_attr, return_attention_weights=True
+                h, edge_index, edge_attr=ea_eff, return_attention_weights=True
             )
             h = F.elu(self.norm1(h))
             h, (ei2, alpha2) = self.gat2(
-                h, edge_index, edge_attr=edge_attr, return_attention_weights=True
+                h, edge_index, edge_attr=ea_eff, return_attention_weights=True
             )
             h = F.elu(self.norm2(h))
-            graph_emb = torch.cat([global_mean_pool(h, batch), global_max_pool(h, batch)], dim=-1)
+            graph_emb = _pool_graph(h)
             return graph_emb, [(ei1, alpha1), (ei2, alpha2)]
 
-        h = F.elu(self.norm1(self.gat1(h, edge_index, edge_attr=edge_attr)))
-        h = F.elu(self.norm2(self.gat2(h, edge_index, edge_attr=edge_attr)))
-        graph_emb = torch.cat([global_mean_pool(h, batch), global_max_pool(h, batch)], dim=-1)
+        h = F.elu(self.norm1(self.gat1(h, edge_index, edge_attr=ea_eff)))
+        h = F.elu(self.norm2(self.gat2(h, edge_index, edge_attr=ea_eff)))
+        graph_emb = _pool_graph(h)
         return graph_emb
 
     def forward(
@@ -129,10 +170,16 @@ class BotnetGAT(nn.Module):
         batch: Optional[torch.Tensor] = None,
         return_attention: bool = False,
         return_embedding: bool = False,
+        edge_weight: Optional[torch.Tensor] = None,
     ):
         if return_attention:
             graph_emb, attn_list = self.encode_graph(
-                x, edge_index, edge_attr=edge_attr, batch=batch, return_attention=True
+                x,
+                edge_index,
+                edge_attr=edge_attr,
+                batch=batch,
+                return_attention=True,
+                edge_weight=edge_weight,
             )
             out = self.classifier(graph_emb)
             if return_embedding:
@@ -140,7 +187,12 @@ class BotnetGAT(nn.Module):
             return out, attn_list
 
         graph_emb = self.encode_graph(
-            x, edge_index, edge_attr=edge_attr, batch=batch, return_attention=False
+            x,
+            edge_index,
+            edge_attr=edge_attr,
+            batch=batch,
+            return_attention=False,
+            edge_weight=edge_weight,
         )
         out = self.classifier(graph_emb)
         if return_embedding:

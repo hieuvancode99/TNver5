@@ -57,7 +57,7 @@ EDGE_STATIC_DIR = Path(__file__).resolve().parent / "static"
 class EdgeBenchmarkRequest(BaseModel):
     samples: int = 12
     edge_threads: int = 1
-    gnn_epochs: int = 40
+    gnn_epochs: int = 120
 
 
 class UnblockMitigationRequest(BaseModel):
@@ -368,12 +368,13 @@ class EdgeClientRuntime:
         }
 
     def run_edge_xai_benchmark(
-        self, samples: int = 12, edge_threads: int = 1, gnn_epochs: int = 40
+        self, samples: int = 12, edge_threads: int = 1, gnn_epochs: int = 120
     ) -> Dict[str, Any]:
-        """Execute M10 XAI evaluation (GNNExplainer + Attention Rollout) on local UNSW Test graphs.
-
-        Returns per-method Fidelity+, Fidelity-, Sparsity, HitRate, Edge 1-thread latency,
-        anonymized representative subgraphs, and anonymized test tensors for Cloud latency comparison.
+        """Execute M10 XAI evaluation across 4 transparent methods on local UNSW Test graphs:
+        - GNNExplainer (Dual-Objective Sufficiency+Necessity with full BotnetGAT edge masking)
+        - Edge_GradXInput (100% pure model gradient x edge_attr attribution, <5ms)
+        - Pure_Attention_Rollout (100% GATv2 attention rollout ablation baseline)
+        - Hybrid_Rollout (35% GATv2 attention + 65% UNSW Normal baseline distance)
         """
         if not self.graph_store.has_data():
             raise RuntimeError(f"Client {self.client_id} has no local graphs provisioned.")
@@ -385,52 +386,48 @@ class EdgeClientRuntime:
         if not selected:
             raise RuntimeError(f"No known attack test graphs available on {self.client_id}")
 
-        results: Dict[str, List[Dict[str, float]]] = {
-            "GNNExplainer": [],
-            "Attention_Rollout": [],
-        }
+        methods_order = (
+            "GNNExplainer",
+            "Edge_GradXInput",
+            "Pure_Attention_Rollout",
+            "Hybrid_Rollout",
+        )
+        results: Dict[str, List[Dict[str, float]]] = {m: [] for m in methods_order}
         representative_subgraphs: List[Dict[str, Any]] = []
         serialized_for_cloud: List[Dict[str, Any]] = []
 
         for idx, (true_cls, cname, g) in enumerate(selected):
-            # 1. GNNExplainer (Edge 1-thread CPU)
-            gnn_scores, lat_gnn = benchmark_xai_with_threads(
-                snap.model, g, method="GNNExplainer", num_threads=edge_threads, gnn_epochs=gnn_epochs
-            )
-            m_gnn = eval_subgraph_metrics(snap.model, g, gnn_scores, target_cls=true_cls)
-            results["GNNExplainer"].append(
-                {
-                    "fidelity_plus": float(m_gnn["fidelity_plus"] or 0.0),
-                    "fidelity_minus": float(m_gnn["fidelity_minus"] or 0.0),
-                    "sparsity": float(m_gnn["sparsity"] or 0.0),
-                    "hit_rate": float(m_gnn["hit_rate"] or 0.0),
-                    "latency_ms": float(lat_gnn),
-                }
-            )
-
-            # 2. Attention Rollout (Edge 1-thread CPU)
-            att_scores, lat_att = benchmark_xai_with_threads(
-                snap.model, g, method="Attention_Rollout", num_threads=edge_threads
-            )
-            m_att = eval_subgraph_metrics(snap.model, g, att_scores, target_cls=true_cls)
-            results["Attention_Rollout"].append(
-                {
-                    "fidelity_plus": float(m_att["fidelity_plus"] or 0.0),
-                    "fidelity_minus": float(m_att["fidelity_minus"] or 0.0),
-                    "sparsity": float(m_att["sparsity"] or 0.0),
-                    "hit_rate": float(m_att["hit_rate"] or 0.0),
-                    "latency_ms": float(lat_att),
-                }
-            )
+            method_outputs: Dict[str, Tuple[torch.Tensor, float, Dict[str, Any]]] = {}
+            for m_name in methods_order:
+                scores, lat_ms = benchmark_xai_with_threads(
+                    snap.model,
+                    g,
+                    method=m_name,
+                    num_threads=edge_threads,
+                    gnn_epochs=gnn_epochs,
+                    target_cls=true_cls,
+                )
+                m_metrics = eval_subgraph_metrics(snap.model, g, scores, target_cls=true_cls)
+                results[m_name].append(
+                    {
+                        "fidelity_plus": float(m_metrics["fidelity_plus"] or 0.0),
+                        "fidelity_minus": float(m_metrics["fidelity_minus"] or 0.0),
+                        "sparsity": float(m_metrics["sparsity"] or 0.0),
+                        "hit_rate": float(m_metrics["hit_rate"] or 0.0),
+                        "latency_ms": float(lat_ms),
+                    }
+                )
+                method_outputs[m_name] = (scores, lat_ms, m_metrics)
 
             # Capture anonymized representative subgraph for each attack class (1 per class)
             if idx < 3:
+                rep_scores, rep_lat, rep_metrics = method_outputs["Edge_GradXInput"]
                 anon_sub = self.anonymizer.anonymize_subgraph_view(
                     g,
-                    gnn_scores,
-                    m_gnn,
-                    method="GNNExplainer",
-                    latency_ms=lat_gnn,
+                    rep_scores,
+                    rep_metrics,
+                    method="Edge_GradXInput",
+                    latency_ms=rep_lat,
                     predicted_class=cname,
                     confidence=0.99,
                     domain=self.domain,
@@ -621,7 +618,7 @@ class EdgeClientRuntime:
                             elif cmd == "benchmark_xai":
                                 samples = int(msg.get("samples", 12))
                                 threads = int(msg.get("edge_threads", 1))
-                                gnn_epochs = int(msg.get("gnn_epochs", 40))
+                                gnn_epochs = int(msg.get("gnn_epochs", 120))
                                 reply["data"] = await asyncio.to_thread(
                                     self.run_edge_xai_benchmark, samples, threads, gnn_epochs
                                 )

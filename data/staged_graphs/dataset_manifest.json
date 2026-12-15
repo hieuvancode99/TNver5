@@ -1,5 +1,5 @@
 {
-  "csv_path": "D:\\01_Workspace\\TNver5\\data\\UNSW_2018_IoT_Botnet_Final_10_Best.csv",
+  "csv_path": "data/UNSW_2018_IoT_Botnet_Final_10_Best.csv",
   "seed": 42,
   "num_clients": 3,
   "class_names": [
@@ -105,7 +105,7 @@
     "client1": {
       "client_index": 1,
       "domain": "smart_home",
-      "graph_file": "D:\\01_Workspace\\TNver5\\data\\staged_graphs\\client_1_graphs.pt",
+      "graph_file": "data/staged_graphs/client_1_graphs.pt",
       "filename": "client_1_graphs.pt",
       "sha256": "355fcd28a5739d9656021bcef04ddd93d71bdb53633ce206380ac533efbc175d",
       "total_graphs": 400,
@@ -139,7 +139,7 @@
     "client2": {
       "client_index": 2,
       "domain": "smart_factory",
-      "graph_file": "D:\\01_Workspace\\TNver5\\data\\staged_graphs\\client_2_graphs.pt",
+      "graph_file": "data/staged_graphs/client_2_graphs.pt",
       "filename": "client_2_graphs.pt",
       "sha256": "6b14c0ac4a0ca6d44fcff73ddb55e00c3ac39899358f020be70a849ad8679d14",
       "total_graphs": 400,
@@ -173,7 +173,7 @@
     "client3": {
       "client_index": 3,
       "domain": "smart_hospital",
-      "graph_file": "D:\\01_Workspace\\TNver5\\data\\staged_graphs\\client_3_graphs.pt",
+      "graph_file": "data/staged_graphs/client_3_graphs.pt",
       "filename": "client_3_graphs.pt",
       "sha256": "45932e300acd8ac384769543dee8af81ba1a221a89b120371fe6a6e7727e187a",
       "total_graphs": 400,
@@ -206,13 +206,14 @@
     }
   },
   "server_base_replay": {
-    "path": "D:\\01_Workspace\\TNver5\\data\\staged_graphs\\server_base_replay.pt",
+    "path": "data/staged_graphs/server_base_replay.pt",
+    "filename": "server_base_replay.pt",
     "sha256": "8fe19be4b4b8108e63e9e4fce012e4b93a65a6f355bd0b3504724516e99c67a2",
     "train_graphs": 192,
     "val_graphs": 96
   },
   "base_model_verification": {
-    "model_path": "D:\\01_Workspace\\TNver5\\fed_gat_global_model_4cls.pth",
+    "model_path": "fed_gat_global_model_4cls.pth",
     "model_sha256": "c076cb957074cd6ab476be5fadee9f4d4c5e72652ac3ec22b54461705aa15d85",
     "global_test": {
       "accuracy": 93.75,

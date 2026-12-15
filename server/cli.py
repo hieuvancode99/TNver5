@@ -148,7 +148,7 @@ def distribute_data(server: Optional[str] = typer.Option(None, "--server")):
 def benchmark_xai(
     samples: int = typer.Option(12, "--samples", help="Known attack test graphs per client"),
     edge_threads: int = typer.Option(1, "--edge-threads", help="CPU thread limit simulating Edge device"),
-    gnn_epochs: int = typer.Option(40, "--gnn-epochs", help="GNNExplainer optimization epochs"),
+    gnn_epochs: int = typer.Option(120, "--gnn-epochs", help="Dual-Objective GNNExplainer optimization epochs"),
     server: Optional[str] = typer.Option(None, "--server"),
 ):
     """[M10 Benchmark] Evaluate Fidelity+/Fidelity-/Sparsity/HitRate & compare Edge vs Cloud XAI Latency."""
@@ -169,8 +169,8 @@ def benchmark_xai(
     )
     tbl.add_column("Client / Domain", style="cyan")
     tbl.add_column("Method", style="bold")
-    tbl.add_column("Fidelity+", justify="right", style="green")
-    tbl.add_column("Fidelity-", justify="right")
+    tbl.add_column("Fidelity+ (↑)", justify="right", style="green")
+    tbl.add_column("Fidelity- (↓)", justify="right")
     tbl.add_column("Sparsity%", justify="right")
     tbl.add_column("HitRate%", justify="right")
     tbl.add_column("Edge (ms)", justify="right", style="yellow")

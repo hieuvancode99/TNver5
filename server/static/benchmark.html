@@ -23,11 +23,11 @@
 
       <section class="grid-2">
         <div class="card">
-          <div class="card-title"><span>So sánh Thời gian Sinh Giải thích — GNNExplainer (ms)</span></div>
+          <div class="card-title"><span>So sánh Thời gian Sinh Giải thích — Dual-Objective GNNExplainer (ms)</span></div>
           <div id="chart-gnn" class="svg-box" style="height:260px"></div>
         </div>
         <div class="card">
-          <div class="card-title"><span>So sánh Thời gian Sinh Giải thích — Attention Rollout (ms)</span></div>
+          <div class="card-title"><span>So sánh Thời gian Sinh Giải thích — Edge_GradXInput (ms)</span></div>
           <div id="chart-att" class="svg-box" style="height:260px"></div>
         </div>
       </section>
@@ -40,8 +40,8 @@
               <th>Client / Domain</th>
               <th>Phương pháp XAI</th>
               <th>Mẫu</th>
-              <th>Fidelity+</th>
-              <th>Fidelity-</th>
+              <th>Fidelity+ (↑)</th>
+              <th>Fidelity- (↓)</th>
               <th>Sparsity (%)</th>
               <th>HitRate (%)</th>
               <th>Edge 1T (ms)</th>
@@ -108,17 +108,25 @@
       document.getElementById("batch-badge").textContent = d.latest_batch_id ? `Batch: ${d.latest_batch_id}` : "Chưa có benchmark";
       const rows = (d.latest_rows || []).slice().sort((a, b) => a.client_id.localeCompare(b.client_id));
       renderGroupedBar("chart-gnn", rows.filter((r) => r.method === "GNNExplainer"));
-      renderGroupedBar("chart-att", rows.filter((r) => r.method === "Attention_Rollout"));
+      const fastRows = rows.filter((r) => r.method === "Edge_GradXInput");
+      renderGroupedBar("chart-att", fastRows.length ? fastRows : rows.filter((r) => r.method === "Hybrid_Rollout" || r.method === "Attention_Rollout"));
+
+      const methodBadge = (m) => {
+        if (m === "GNNExplainer") return "purple";
+        if (m === "Edge_GradXInput") return "green";
+        if (m === "Pure_Attention_Rollout") return "amber";
+        return "cyan";
+      };
 
       document.getElementById("bench-body").innerHTML = rows.length === 0
         ? `<tr><td colspan="10" class="empty-state">Chưa có dữ liệu benchmark. Chạy <code>socctl benchmark-xai --samples 12</code>.</td></tr>`
         : rows.map((r) => `
           <tr>
             <td><strong>${TN5.esc(r.client_id)}</strong> (${TN5.esc(r.domain)})</td>
-            <td><span class="badge ${r.method === 'GNNExplainer' ? 'purple' : 'cyan'}">${TN5.esc(r.method)}</span></td>
+            <td><span class="badge ${methodBadge(r.method)}">${TN5.esc(r.method)}</span></td>
             <td class="mono">${r.samples}</td>
-            <td class="mono" style="color:#86efac"><strong>${Number(r.fidelity_plus).toFixed(4)}</strong></td>
-            <td class="mono">${Number(r.fidelity_minus).toFixed(4)}</td>
+            <td class="mono" style="color:${Number(r.fidelity_plus) >= 0.30 ? '#86efac' : '#fde68a'}"><strong>${Number(r.fidelity_plus).toFixed(4)}</strong></td>
+            <td class="mono" style="color:${Number(r.fidelity_minus) <= 0.15 ? '#86efac' : '#fca5a5'}">${Number(r.fidelity_minus).toFixed(4)}</td>
             <td class="mono">${Number(r.sparsity).toFixed(1)}%</td>
             <td class="mono">${Number(r.hit_rate).toFixed(1)}%</td>
             <td class="mono" style="color:#fde68a"><strong>${Number(r.edge_latency_ms).toFixed(1)}</strong></td>

@@ -18,7 +18,9 @@ from shared.config import BASE_CLASS_NAMES, BASE_MODEL_PATH, DEFAULT_CSV_PATH, S
 from shared.gat_model import BotnetGAT, compute_file_sha256, load_model_checkpoint
 from shared.xai_engine import (
     benchmark_xai_with_threads,
-    compute_attention_rollout,
+    compute_edge_grad_x_input,
+    compute_hybrid_rollout,
+    compute_pure_attention_rollout,
     eval_subgraph_metrics,
     extract_important_subgraph,
 )
@@ -142,12 +144,20 @@ def test_real_unsw_staged_graphs_and_xai_metrics():
     c1_graphs = torch.load(manifest["clients"]["client1"]["graph_file"], weights_only=False)
     atk_graph = next(g for g in c1_graphs if g.split == "test" and int(g.y.item()) in (1, 2, 3))
 
-    att_scores, att_ms = compute_attention_rollout(model, atk_graph)
+    grad_scores, grad_ms = compute_edge_grad_x_input(model, atk_graph, target_cls=int(atk_graph.y.item()))
+    assert grad_scores.shape[0] == atk_graph.num_edges
+    assert grad_ms >= 0.0
+
+    pure_scores, _ = compute_pure_attention_rollout(model, atk_graph)
+    assert pure_scores.shape[0] == atk_graph.num_edges
+
+    att_scores, att_ms = compute_hybrid_rollout(model, atk_graph)
     assert att_scores.shape[0] == atk_graph.num_edges
     assert att_ms >= 0.0
 
-    m = eval_subgraph_metrics(model, atk_graph, att_scores, target_cls=int(atk_graph.y.item()))
-    assert 0.0 <= m["fidelity_plus"] <= 1.0
+    m = eval_subgraph_metrics(model, atk_graph, grad_scores, target_cls=int(atk_graph.y.item()))
+    assert -1.0 <= m["fidelity_plus"] <= 1.0
+    assert -1.0 <= m["fidelity_minus"] <= 1.0
     assert 0.0 <= m["sparsity"] <= 100.0
     assert m["hit_rate"] is not None
 
@@ -155,7 +165,7 @@ def test_real_unsw_staged_graphs_and_xai_metrics():
     assert 0 < pruned.num_edges < atk_graph.num_edges
 
     gnn_scores, gnn_edge_ms = benchmark_xai_with_threads(
-        model, atk_graph, method="GNNExplainer", num_threads=1, gnn_epochs=25
+        model, atk_graph, method="GNNExplainer", num_threads=1, gnn_epochs=40
     )
     assert gnn_scores.shape[0] == atk_graph.num_edges
     assert gnn_edge_ms > 0.0

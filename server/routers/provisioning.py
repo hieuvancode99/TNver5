@@ -36,6 +36,8 @@ async def download_client_graphs(client_id: str, request: Request):
     if not c_meta:
         raise HTTPException(status_code=404, detail=f"No staged graph package for {client_id}")
     path = Path(c_meta["graph_file"])
+    if not path.exists() and c_meta.get("filename"):
+        path = Path(st.staged_dir) / str(c_meta["filename"])
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"Staged graph file missing: {path}")
     return FileResponse(

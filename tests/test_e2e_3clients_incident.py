@@ -28,6 +28,16 @@ from shared.config import BASE_MODEL_PATH, DEFAULT_CSV_PATH, STAGED_GRAPHS_DIR
 
 
 def _free_port() -> int:
+    for _ in range(50):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as su:
+            su.bind(("127.0.0.1", 0))
+            port = int(su.getsockname()[1])
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as st:
+                st.bind(("127.0.0.1", port))
+            return port
+        except OSError:
+            continue
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
@@ -161,7 +171,13 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
                 f"{base_url}/api/cli/benchmark-xai",
                 json={"samples": 6, "edge_threads": 1, "gnn_epochs": 15},
             ).json()
-            assert len(bench["rows"]) == 6  # 3 clients x 2 methods (GNNExplainer & Attention_Rollout)
+            assert len(bench["rows"]) == 12  # 3 clients x 4 methods (GNNExplainer, Edge_GradXInput, Pure_Attention_Rollout, Hybrid_Rollout)
+            assert {r["method"] for r in bench["rows"]} == {
+                "GNNExplainer",
+                "Edge_GradXInput",
+                "Pure_Attention_Rollout",
+                "Hybrid_Rollout",
+            }
             xai_state = client.get(f"{base_url}/api/xai/subgraphs").json()
             assert set(xai_state["latest_by_client"].keys()) == {"client1", "client2", "client3"}
 
@@ -216,7 +232,7 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
 
             r_ret = client.post(
                 f"{base_url}/api/retrain/incidents/INC-001/start",
-                json={"epochs": 12, "backbone_lr": 0.0003, "head_lr": 0.003},
+                json={"epochs": 15, "backbone_lr": 0.0003, "head_lr": 0.003},
             )
             assert r_ret.status_code == 200, f"Retrain HTTP {r_ret.status_code}: {r_ret.text}"
             retrain_res = r_ret.json()
@@ -293,7 +309,7 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
             )
             r_ret3 = client.post(
                 f"{base_url}/api/retrain/incidents/INC-002/start",
-                json={"epochs": 12, "backbone_lr": 0.0003, "head_lr": 0.003},
+                json={"epochs": 15, "backbone_lr": 0.0003, "head_lr": 0.003},
             )
             assert r_ret3.status_code == 200, f"Retrain v3 HTTP {r_ret3.status_code}: {r_ret3.text}"
             retrain_v3 = r_ret3.json()

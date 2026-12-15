@@ -23,7 +23,7 @@ class PrepareDataCLIRequest(BaseModel):
 class BenchmarkCLIRequest(BaseModel):
     samples: int = 12
     edge_threads: int = 1
-    gnn_epochs: int = 40
+    gnn_epochs: int = 120
 
 
 class ExportCLIRequest(BaseModel):

@@ -123,7 +123,7 @@ Xuất phát từ bốn thách thức thực tiễn trên, nhóm thực hiện l
 
 - **Biểu diễn và phân loại đồ thị luồng đa miền:** Xây dựng pipeline chuyển đổi lưu lượng mạng không rò rỉ dữ liệu từ tập UNSW Bot-IoT sang đồ thị có hướng đa cạnh (4 đặc trưng nút, 10 đặc trưng cạnh) cho 3 miền độc lập và thiết kế mô hình `BotnetGAT` hỗ trợ mở rộng động số lớp đầu ra từ `4 → 5 → 6 → K` lớp mà vẫn bảo toàn trọn vẹn tri thức các lớp gốc.
 - **Phát hiện tấn công lạ và cô lập an toàn bằng điều kiện kép:** Thiết kế bộ Phát hiện ngoài phân phối (Out-of-Distribution - OOD) không gian kép kết hợp giám sát sức khỏe IoT Gateway thực tế, chỉ kích hoạt báo cáo sự cố và cô lập nút biên khỏi vòng huấn luyện liên kết khi đồng thời xuất hiện đồ thị dị thường và suy giảm dịch vụ thật.
-- **Giải thích đồ thị tốc độ cao tại biên và quyền riêng tư đồ thị con:** Kết hợp thuật toán `Attention Rollout` đa cạnh (`< 10 ms` trên một luồng vi xử lý biên) với `GNNExplainer` để vừa định danh nguồn tấn công phục vụ giảm thiểu phẫu thuật tại chỗ, vừa cắt tỉa bỏ các cạnh nội bộ bình thường trước khi ẩn danh hóa bằng Mã xác thực thông điệp dựa trên hàm băm (Hash-based Message Authentication Code - HMAC) thuật toán SHA-256 và nhiễu Quyền riêng tư vi phân (Differential Privacy - DP).
+- **Giải thích đồ thị phân tầng tốc độ cao tại biên và quyền riêng tư đồ thị con:** Kết hợp bộ giải thích thuần mô hình `Edge_GradXInput` (`~5,24 ms`, không heuristic) cho tấn công đã biết, thuật toán `Hybrid_Rollout` (`35%` chú ý GATv2 + `65%` khoảng cách đường cơ sở Normal, `~4,75 ms`) cho cửa sổ tấn công lạ (OOD), đối chứng cùng `Pure_Attention_Rollout` và `Dual-Objective GNNExplainer` để vừa định danh nguồn tấn công phục vụ giảm thiểu phẫu thuật tại chỗ, vừa cắt tỉa bỏ các cạnh nội bộ bình thường trước khi ẩn danh hóa bằng Mã xác thực thông điệp dựa trên hàm băm (Hash-based Message Authentication Code - HMAC) thuật toán SHA-256 và nhiễu Quyền riêng tư vi phân (Differential Privacy - DP).
 - **Phân tích nguyên nhân gốc, huấn luyện lại chống quên và tiêm phòng chủ động:** Tự động tính độ lệch chuẩn `Z-score`, đối chiếu khung tri thức đe dọa `MITRE ATT&CK`, huấn luyện lại mô hình mở rộng lớp tại máy chủ bằng Chưng cất tri thức không quên (Learning without Forgetting - LwF) qua cổng kiểm định nghiêm ngặt và phát hành mục tiêu (`--only-healthy`) xuống các miền khỏe mạnh để phòng thủ chủ động trước khi cuộc tấn công lan rộng.
 - **Hiện thực hóa nền tảng vận hành hoàn chỉnh:** Xây dựng hệ thống gồm 1 Máy chủ Giám sát – Huấn luyện lại tích hợp cơ sở dữ liệu quan hệ PostgreSQL 16 (10 bảng), giao diện Web Console 7 trang tách biệt, bộ 13 lệnh điều hành `socctl` và 3 Nút Biên IoT thực tế.
 **3. Tình hình nghiên cứu trong và ngoài nước**
@@ -159,7 +159,7 @@ Ngoài phần Mở đầu, Kết luận – Kiến nghị, Danh mục tài liệ
 | 4 | Thiết kế và cài đặt lược đồ 10 bảng ORM PostgreSQL 16 (SQLAlchemy 2.x), trình quản lý DatabaseManager và giao thức đồng bộ trạng thái ClientRegistry. | Lê Thanh Bình | Tuần 3 – Tuần 5 |
 | 5 | Cài đặt mô hình BotnetGAT mở rộng động, DualSpaceOODEngine, IoTGateway giới hạn tài nguyên (7 nhóm sự cố), Surgical Active Mitigation và OptionalScapySniffer L3/L4. | Nguyễn Văn Hiệu | Tuần 5 – Tuần 7 |
 | 6 | Cài đặt máy chủ Cloud Monitoring & Retraining: IncidentAnalyzer (RCA Z-score + 10 hồ sơ MITRE ATT&CK), ServerRetrainer (Subgraph Stitching + LwF + Validation Gate). | Lê Thanh Bình | Tuần 6 – Tuần 8 |
-| 7 | Cài đặt Hybrid Graph XAI (Attention Rollout neo chuẩn + GNNExplainer), SubgraphAnonymizer (HMAC-SHA256 + DP σ=0,05) và chế độ đo kiểm độ trễ Biên – Đám mây. | Nguyễn Văn Hiệu | Tuần 8 – Tuần 9 |
+| 7 | Cài đặt Graph XAI phân tầng (Edge_GradXInput, Pure_Attention_Rollout, Hybrid_Rollout, Dual-Objective GNNExplainer), SubgraphAnonymizer (HMAC-SHA256 + DP σ=0,05) và chế độ đo kiểm độ trễ Biên – Đám mây. | Nguyễn Văn Hiệu | Tuần 8 – Tuần 9 |
 | 8 | Cài đặt PersistentFlowerCoordinator (:8080), bộ 13 lệnh điều hành socctl, giao diện Cloud Web Console 7 trang tách biệt (:8000) và 3 giao diện Edge Read-Only (:8001–:8003). | Lê Thanh Bình | Tuần 8 – Tuần 10 |
 | 9 | Xây dựng 4 bộ kiểm thử tự động pytest (13 kịch bản), thực nghiệm mở rộng tuần tự 4 → 5 → 6 lớp trên 3 miền, thu thập nhật ký kiểm toán quyền riêng tư và độ trễ XAI. | Nguyễn Văn Hiệu, Lê Thanh Bình | Tuần 10 – Tuần 11 |
 | 10 | Tổng hợp kết quả định lượng, vẽ hệ thống sơ đồ – biểu đồ, biên soạn quyển báo cáo Đồ án tốt nghiệp theo Quyết định 449/QĐ-HV và chuẩn bị bảo vệ. | Nguyễn Văn Hiệu, Lê Thanh Bình | Tuần 11 – Tuần 12 |
@@ -199,7 +199,7 @@ Các giải pháp IDS truyền thống dựa trên tập luật chữ ký tĩnh 
 | IDS dựa trên chữ ký tĩnh (Snort/Suricata) | Không (khớp mẫu từng gói/luồng rời rạc) | Tốt (xử lý cục bộ tại cổng biên) | Không phát hiện được hình thái chưa có luật | Tường minh theo luật nhưng không tự học |
 | IDS học sâu tập trung trên Đám mây | Hạn chế hoặc xử lý tập trung trễ cao | Kém (phải tải bản ghi IP thô lên Cloud) | Phụ thuộc thu thập lại toàn bộ dữ liệu gốc | Giải thích ngoại tuyến, trễ mạng WAN lớn |
 | Học liên kết truyền thống (FL trên dữ liệu bảng) | Không (dùng MLP/CNN trên vector phẳng) | Tốt ở pha huấn luyện trọng số | Rủi ro nhiễm độc khi nút bị nạn vẫn gọi fit() | Mô hình hộp đen, thiếu quy kết nguồn IP |
-| Khung đề xuất TNver5 (Federated BotnetGAT + XAI) | Có (Đồ thị có hướng đa cạnh GATv2 + Dual Pooling) | Subgraph-Only Privacy (cắt tỉa cạnh nền, HMAC-SHA256, DP, 0 IP thô) | Điều kiện kép cô lập nút bị nạn + Retrain LwF + Tiêm phòng mục tiêu | Attention Rollout (~6 ms) + Surgical Active Mitigation giữ 200 OK |
+| Khung đề xuất TNver5 (Federated BotnetGAT + XAI) | Có (Đồ thị có hướng đa cạnh GATv2 + Dual Pooling) | Subgraph-Only Privacy (cắt tỉa cạnh nền, HMAC-SHA256, DP, 0 IP thô) | Điều kiện kép cô lập nút bị nạn + Retrain LwF + Tiêm phòng mục tiêu | Edge_GradXInput (~5,2 ms) / Hybrid_Rollout (~4,8 ms) + Surgical Active Mitigation giữ 200 OK |
 *Ghi chú:* So sánh trên 4 tiêu chí cốt lõi của bài toán phòng thủ xâm nhập IoT đa miền thời gian thực.
 
 *Nguồn:* Nhóm thực hiện tự tổng hợp và đối chiếu từ mã nguồn hệ thống TNver5.
@@ -326,17 +326,17 @@ Trong đó:
 
 ### ***1.4.2. Các phương pháp Giải thích đồ thị và bộ chỉ số đánh giá định lượng***
 
-Để giải mã quyết định của `BotnetGAT` xuống mức độ từng cạnh luồng mạng, hệ thống sử dụng kết hợp hai phương pháp: **Attention Rollout** (lan truyền tích lũy ma trận chú ý qua các tầng GATv2 có kết nối tắt phần dư, cho độ trễ thời gian thực dưới `10 ms`) và **GNNExplainer** (tối ưu hóa mặt nạ cạnh khả vi nhằm cực đại hóa thông tin tương hỗ giữa đồ thị con G_S và nhãn dự đoán c*). Chất lượng của đồ thị con giải thích G_S = (V_S, E_S) được trích xuất từ tập cạnh quan trọng E_S ⊂ E được đo lường khách quan qua bốn chỉ số chuẩn:
+Để giải mã quyết định của `BotnetGAT` xuống mức độ từng cạnh luồng mạng một cách minh bạch và chuẩn mực, hệ thống cài đặt bốn bộ giải thích phục vụ cả phòng thủ thời gian thực lẫn đối chứng thành phần (ablation): (1) **`Edge_GradXInput`** (thuần mô hình, tính tích độ lớn đạo hàm theo đặc trưng cạnh `|∂f_{c*}/∂e_k ⊙ e_k|` chỉ trong một lượt lan truyền ngược `~5,24 ms`, không dùng bất kỳ heuristic nào); (2) **`Pure_Attention_Rollout`** (100% trọng số chú ý tích lũy qua hai tầng GATv2 làm mốc đối chứng thuần); (3) **`Hybrid_Rollout`** (Rollout lai kết hợp `35%` chú ý GATv2 và `65%` khoảng cách Euclid tới đường cơ sở `NORMAL_STD_BASELINE`, thiết kế riêng cho cửa sổ tấn công lạ OOD khi chưa có nhãn lớp); và (4) **`Dual-Objective GNNExplainer`** (tối ưu hóa mặt nạ cạnh khả vi che toàn bộ nhánh `node_edge_mean`, `edge_attr` và pooling theo đồng thời hai mục tiêu tính đủ và tính cần thiết). Chất lượng của đồ thị con giải thích G_S = (V_S, E_S) trích từ tập cạnh quan trọng E_S ⊂ E được đo lường theo định nghĩa chuẩn của Yuan và cộng sự (TPAMI 2022) cùng thư viện PyTorch Geometric (`fidelity`):
 
 
 $$
-\text{Fidelity}^+ = P(y = c^* \mid G_S), \quad \text{Fidelity}^- = P(y = c^* \mid G) - P(y = c^* \mid G \setminus G_S) \tag{1.4}
+\text{Fidelity}^+ = P(y = c^* \mid G) - P(y = c^* \mid G \setminus G_S), \quad \text{Fidelity}^- = P(y = c^* \mid G) - P(y = c^* \mid G_S) \tag{1.4}
 $$
 
 Trong đó:
 
 - **G** là đồ thị cửa sổ gốc, **G_S** là đồ thị con cảm ứng chỉ gồm các cạnh quan trọng E_S (đã loại bỏ các đỉnh nền cô lập), và **G ∖ G_S** là đồ thị phần bù khi xóa bỏ các cạnh quan trọng E_S;
-- **Fidelity+ ∈ [0, 1]** đo *tính đủ* (Sufficiency — xác suất mô hình giữ nguyên dự đoán lớp c* khi chỉ nhìn thấy đồ thị con G_S, càng gần 1 càng tốt); **Fidelity− ∈ [−1, 1]** đo *tính cần thiết* (Necessity — mức sụt giảm độ tự tin khi loại bỏ các cạnh giải thích E_S).
+- **Fidelity+ ∈ [−1, 1]** đo *tính cần thiết* (Necessity — mức sụt giảm xác suất dự đoán lớp c* khi loại bỏ các cạnh giải thích E_S; **càng cao càng tốt**); **Fidelity− ∈ [−1, 1]** đo *tính đủ* (Sufficiency — mức hao hụt xác suất khi chỉ giữ lại đồ thị con G_S; **càng thấp, gần 0 càng tốt**).
 
 $$
 \text{Sparsity} = \left(1 - \frac{|E_S|}{|E|}\right) \times 100\%, \quad \text{HitRate} = \frac{|E_S \cap E_{\text{atk}}|}{|E_{\text{atk}}|} \times 100\% \tag{1.5}
@@ -347,14 +347,16 @@ Trong đó:
 - **|E|** là tổng số cạnh luồng mạng trong cửa sổ đồ thị gốc và **|E_S|** là số cạnh quan trọng được giữ lại sau ngưỡng lọc;
 - **E_atk ⊆ E** là tập cạnh mang nhãn tấn công thực tế (`edge_y = 1` trên tập kiểm định có nhãn gốc); **Sparsity ∈ [0%, 100%)** đo tỷ lệ tinh gọn cạnh nền và **HitRate ∈ [0%, 100%]** đo độ chính xác thu hồi đúng cạnh độc hại.
 
-**BẢNG 1.5: So sánh GNNExplainer, Attention Rollout và cơ chế Giải thích đồ thị lai trong TNver5**
+**BẢNG 1.5: So sánh các phương pháp Giải thích đồ thị trong kiến trúc phân tầng của TNver5**
 
-| Phương pháp | Nguyên lý tính điểm cạnh | Độ trễ thực thi điển hình | Vai trò phân công trong hệ thống TNver5 |
+| Phương pháp | Nguyên lý tính điểm cạnh | Độ trễ 1 luồng CPU biên | Vai trò phân công trong hệ thống TNver5 |
 | :--- | :--- | :--- | :--- |
-| GNNExplainer (PyG) | Tối ưu hóa lặp gradient mặt nạ cạnh (40–80 vòng lặp) cực đại hóa thông tin tương hỗ | 480 – 560 ms / đồ thị trên 1 luồng CPU biên | Đối chứng chuẩn trong Benchmark XAI M10 và thành phần trọng số 0,6 khi lập hồ sơ sự cố sâu |
-| Attention Rollout neo chuẩn | Tích lũy ma trận chú ý đa cạnh GATv2 kết hợp độ lệch chuẩn khỏi tâm Normal cố định | 5,7 – 6,5 ms / đồ thị trên 1 luồng CPU biên | Suy luận trực tuyến từng cửa sổ để quy kết IP nguồn kích hoạt Surgical Active Mitigation tức thì |
-| Hybrid Graph XAI (0,6 GNN + 0,4 Rollout) | Tổ hợp tuyến tính chuẩn hóa min-max giữa mặt nạ tối ưu hóa và dòng chảy chú ý | ~0,7 – 1,1 giây (chỉ chạy 1 lần khi phát sinh INC-xxx) | Trích xuất đồ thị con sự cố độ trung thực cao phục vụ cắt tỉa Subgraph-Only Privacy và RCA |
-*Ghi chú:* Chiến lược phân tầng XAI giúp luồng phòng thủ trực tuyến không bị nghẽn bởi vòng lặp tối ưu hóa của GNNExplainer.
+| Dual-Objective GNNExplainer (120 ep) | Tối ưu mặt nạ cạnh khả vi che cả node_edge_mean, GATv2Conv và pooling theo đồng thời Sufficiency + Necessity | ~730 – 1.040 ms / đồ thị | Đối chứng chuẩn trong Benchmark XAI M10 (đạt Fid+ = 0,8004, Fid− = −0,0099) và thành phần 0,5 khi lập hồ sơ sự cố sâu |
+| Edge_GradXInput (Thuần mô hình) | Quy kết độ nhạy trực tiếp \|∇_{e_k} f_{c*}(G) ⊙ e_k\|_1 từ trọng số BotnetGAT (0 heuristic đường cơ sở) | ~5,0 – 5,6 ms / đồ thị | Suy luận trực tuyến cho tấn công đã biết (In-Distribution) để quy kết IP nguồn kích hoạt Surgical Active Mitigation (AUC cao nhất 0,7668) |
+| Pure_Attention_Rollout (Thuần GATv2) | Lan truyền tích lũy 100% ma trận chú ý hai tầng GATv2Conv kèm kết nối phần dư (không cộng khoảng cách đặc trưng) | ~2,4 – 3,6 ms / đồ thị | Mốc đối chứng thành phần (ablation) minh bạch tác động chia nhỏ trọng số Softmax khi nhiều cạnh song song hội tụ về Gateway |
+| Hybrid_Rollout (Rollout lai 35/65) | Tổ hợp 35% chú ý Pure_Attention_Rollout và 65% khoảng cách Euclid tới tâm NORMAL_STD_BASELINE | ~4,6 – 5,0 ms / đồ thị | Tự động kích hoạt trên cửa sổ tấn công lạ OOD (khi chưa có lớp huấn luyện để tính gradient) và chống đảo ngược ở mật độ tấn công > 50% |
+| Hybrid Incident XAI (0,5 GNN + 0,5 Fast) | Tổ hợp tuyến tính giữa Dual-Objective GNNExplainer và Edge_GradXInput (ID) hoặc Hybrid_Rollout (OOD) | ~0,7 – 1,0 giây (chỉ chạy 1 lần khi phát sinh INC-xxx) | Trích xuất đồ thị con sự cố độ trung thực cao phục vụ cắt tỉa Subgraph-Only Privacy và phân tích RCA |
+*Ghi chú:* Chiến lược phân tầng XAI giúp luồng phòng thủ trực tuyến vừa đạt độ trễ ~5 ms vừa giữ tính thuần mô hình cho lớp đã biết và tính bền vững cho tấn công lạ OOD.
 
 *Nguồn:* Nhóm thực hiện tổng hợp từ shared/xai_engine.py và edge_client/defense_worker.py.
 
@@ -588,24 +590,27 @@ Trong đó:
 ## **2.5. Thiết kế Giải thích đồ thị lai và cơ chế quyền riêng tư đồ thị con**
 
 
-### ***2.5.1. Thuật toán Attention Rollout đa cạnh neo chuẩn đường cơ sở Normal***
+### ***2.5.1. Giải thích đồ thị phân tầng: Edge_GradXInput (ID), Rollout lai (OOD) và Dual-Objective GNNExplainer***
 
-Trên đồ thị luồng đa cạnh, phép nhân ma trận chú ý giữa các đỉnh R^(l) = Â^(l) · R^(l−1) với kết nối phần dư Â^(l) = RowNorm(0,5 · A_sum^(l) + 0,5 · I) phản ánh dòng chảy thông tin giữa các cặp thiết bị nhưng sẽ gán cùng một điểm cho mọi cạnh song song nối cùng cặp đỉnh (u, v). Để phân biệt từng luồng riêng biệt và chống lại hiện tượng đảo ngược điểm khi số cạnh tấn công vượt quá `50%` cửa sổ, `TNver5` kết hợp dòng chảy Rollout cấp cặp đỉnh, trọng số chú ý trực tiếp trên từng cạnh của hai tầng `GATv2Conv` và khoảng cách Euclid tới tâm chuẩn cố định e_norm^ref (`NORMAL_STD_BASELINE` trích từ tập Normal gốc):
+Trên đồ thị luồng đa cạnh, phép nhân ma trận chú ý thuần `Pure_Attention_Rollout` ($R^{(l)} = \hat{A}^{(l)} \cdot R^{(l-1)}$ với $\hat{A}^{(l)} = \text{RowNorm}(0.5 A_{\text{sum}}^{(l)} + 0.5 I)$) chỉ phản ánh dòng chảy chú ý cấp cặp đỉnh; hơn nữa, phép chuẩn hóa Softmax tại đỉnh đích (Gateway) khiến trọng số $\alpha$ bị chia nhỏ khi nhiều luồng tấn công song song cùng đổ vào một đích. Do đó, `TNver5` tách bạch ba cơ chế theo đúng vai trò vận hành:
 
+1. **Cho tấn công đã biết (In-Distribution — thuần mô hình, 0 heuristic):** Sử dụng **`Edge_GradXInput`**, tính độ nhạy trực tiếp của đầu ra logit lớp dự đoán $c^*$ theo từng vector đặc trưng cạnh $\mathbf{e}_k$ trong đúng 1 lượt lan truyền ngược (`~5,24 ms` trên 1 luồng CPU biên), phủ trọn cả nhánh tổng hợp `node_edge_mean` lẫn hai tầng `GATv2Conv`:
 
 $$
-s_{\text{rollout}}(e_k) = \text{Norm}_{[0,1]}\!\left(0.35\,s_{\text{att}}(e_k) + 0.65\,\text{Norm}_{[0,1]}(\|\mathbf{e}_k - \mathbf{e}_{\text{norm}}^{\text{ref}}\|_2)\right) \tag{2.4}
+s_{\text{grad}}(e_k) = \text{Norm}_{[0,1]}\!\left(\left\|\nabla_{\mathbf{e}_k} f_{c^*}(G) \odot \mathbf{e}_k\right\|_1\right) \tag{2.4a}
 $$
 
-Trong đó:
+2. **Cho tấn công lạ ngoài phân phối (OOD — Rollout lai `Hybrid_Rollout`):** Do tấn công lạ chưa có lớp tương ứng ở đầu ra mô hình nên gradient theo lớp cũ không phản ánh đúng hành vi mới; hệ thống tự động chuyển sang **`Hybrid_Rollout`** kết hợp `35%` chú ý `Pure_Attention_Rollout` với `65%` khoảng cách Euclid tới tâm chuẩn cố định $\mathbf{e}_{\text{norm}}^{\text{ref}}$ (`NORMAL_STD_BASELINE`) để không bị đảo ngược ngay cả khi tỷ lệ cạnh tấn công vượt `50%` cửa sổ:
 
-- **u_k, v_k** là chỉ số đỉnh nguồn và đỉnh đích của cạnh thứ k; **R^(2)** là ma trận tích lũy chú ý sau 2 tầng GATv2;
-- **α_k^(1), α_k^(2)** là trọng số chú ý trung bình qua các đầu chú ý dành riêng cho cạnh thứ k ở tầng 1 và tầng 2;
-- **e_norm^ref ∈ R^10** là tâm chuẩn hóa cố định của lưu lượng Normal gốc, và **Norm01(·)** là phép co giãn tuyến tính về đoạn [0, 1]. Khi lập báo cáo sự cố, hệ thống tính điểm lai **s_hybrid = Norm01(0,6 · s_GNNExplainer + 0,4 · s_rollout)**.
+$$
+s_{\text{hybrid-rollout}}(e_k) = \text{Norm}_{[0,1]}\!\left(0.35\,s_{\text{att}}(e_k) + 0.65\,\text{Norm}_{[0,1]}(\|\mathbf{e}_k - \mathbf{e}_{\text{norm}}^{\text{ref}}\|_2)\right) \tag{2.4b}
+$$
+
+3. **Cho phân tích sự cố sâu và đối chứng chuẩn (`Dual-Objective GNNExplainer`):** Để khắc phục lỗi bỏ sót nhánh `node_edge_mean` (vốn nằm ngoài `GATv2Conv`) và hiện tượng hàm mục tiêu đơn của PyG `GNNExplainer` chỉ giữ 1–2 cạnh tấn công do hiệu ứng `global_max_pool`, hàm `BotnetGAT.encode_graph` tiếp nhận trực tiếp mặt nạ khả vi `edge_weight` che đồng thời `node_edge_mean`, `edge_attr` và trọng số pooling, tối ưu hóa đồng thời cả tính đủ (`-log P(c* | G ⊙ m)`) lẫn tính cần thiết (`-log(1 - P(c* | G ⊙ (1 - m)))`). Khi lập báo cáo sự cố `INC-xxx`, hệ thống tổ hợp `s_incident = Norm01(0,5 · s_GNNExplainer + 0,5 · s_fast)` với `s_fast` là `Edge_GradXInput` (ID) hoặc `Hybrid_Rollout` (OOD).
 
 ### ***2.5.2. Cắt tỉa đồ thị con Subgraph-Only Privacy, HMAC-SHA256 và nhiễu vi phân***
 
-Trước khi bất kỳ mẫu đồ thị sự cố nào rời khỏi nút biên để phục vụ huấn luyện lại tại máy chủ, hàm `extract_important_subgraph` kết hợp điểm giải thích XAI và độ lệch chuẩn khỏi nền Normal để tạo mặt nạ lọc cạnh, giữ lại tối thiểu `4` cạnh và tối đa `55%` tổng số cạnh có điểm kết hợp vượt ngưỡng τ = 0,40 ÷ 0,45, sau đó đánh số lại tập đỉnh cảm ứng V_S và cộng nhiễu Gaussian nhẹ theo cơ chế Quyền riêng tư vi phân:
+Trước khi bất kỳ mẫu đồ thị sự cố nào rời khỏi nút biên để phục vụ huấn luyện lại tại máy chủ, hàm `extract_important_subgraph` lọc trực tiếp theo điểm XAI đã tính (`blend_baseline = False`, tránh trộn lặp heuristic lần hai), giữ lại tối thiểu `4` cạnh và tối đa `55%` tổng số cạnh vượt ngưỡng τ = 0,42 ÷ 0,45, sau đó đánh số lại tập đỉnh cảm ứng V_S và cộng nhiễu Gaussian nhẹ theo cơ chế Quyền riêng tư vi phân:
 
 
 $$
@@ -846,7 +851,7 @@ Toàn bộ thực nghiệm của đồ án được thực hiện xuyên suốt 
 | Mã kịch bản | Phạm vi & Đối tượng đo | Chỉ số định lượng thu thập | Mục tiêu kiểm chứng khoa học |
 | :--- | :--- | :--- | :--- |
 | KB-01 | Mô hình gốc 4 lớp trên 240 ĐT Global Test, 96 ĐT Replay & 3 miền | Accuracy, Precision, Recall, Macro F1-Score, ROC-AUC | Chứng minh ưu thế của Federated GAT so với Local GAT và tính không rò rỉ của pipeline 3 miền. |
-| KB-02 | Benchmark XAI M10 (3 miền × 12 mẫu × 2 thuật toán = 72 phép đo) | Fidelity+, Fidelity−, Sparsity, HitRate, Trễ Biên (1 luồng) vs Cloud E2E | Định lượng chất lượng giải thích và chứng minh lợi thế độ trễ đầu cuối của Attention Rollout tại biên. |
+| KB-02 | Benchmark XAI M10 (3 miền × 12 mẫu × 4 thuật toán = 144 phép đo) | Fidelity+ (↑), Fidelity− (↓), Sparsity, HitRate, Edge AUC, Trễ Biên (1 luồng) vs Cloud E2E | Định lượng chất lượng giải thích chuẩn Yuan et al. (2022), đối chứng thành phần (ablation) và chứng minh lợi thế độ trễ tại biên. |
 | KB-03 | Phòng thủ tức thì tấn công đã biết ở v1 & Scapy L3/L4 | Phân loại In-Distribution, trạng thái HTTP 200 OK, tự động hạ cấp Scapy | Xác nhận mô hình v1 chặn chọn lọc ngay Reconnaissance/DoS/DDoS mà không kích hoạt nhầm OOD. |
 | KB-04 | Chu trình mở rộng tuần tự 4 → 5 → 6 lớp & FedAvg Chế độ 1 | Z-score, MITRE MatchScore, % Cắt tỉa cạnh, Gate Acc, Swap ms, FedEval | Chứng minh khả năng tự cô lập, huấn luyện lại không quên tri thức và tiêm phòng chủ động liên miền. |
 | KB-05 | Bộ kiểm thử tự động pytest (4 tệp, 13 hàm) & Kiểm toán riêng tư | Tỷ lệ PASS, thời gian chạy, số địa chỉ IPv4 thô và số byte tải tin rò rỉ | Xác minh tính toàn vẹn phần mềm, cơ chế gộp sự cố đa miền và cam kết 0 rò rỉ dữ liệu thô. |
@@ -909,34 +914,43 @@ Khi đưa tệp `fed_gat_global_model_4cls.pth` sang kiểm định lại độc
 
 ## **4.3. Đánh giá chất lượng Giải thích đồ thị và đối sánh độ trễ Biên so với Đám mây**
 
-Để đánh giá khách quan sự đánh đổi giữa chất lượng giải thích và thời gian phản ứng thời gian thực, nhóm thực hiện chạy lệnh `socctl benchmark-xai --samples 12` (`gnn_epochs = 40`) trên cả 3 nút biên đang hoạt động. Tại mỗi nút biên, PyTorch bị giới hạn cứng ở **`1` luồng CPU** (`edge_threads = 1`) nhằm phản ánh sát giới hạn tính toán của thiết bị cổng biên IoT; ngược lại, phép đo đối chứng tại Máy chủ Cloud sử dụng trọn vẹn **`16` luồng CPU** (`cloud_threads = 16`) của vi xử lý Intel Core i5-12500H, đồng thời cộng thêm chi phí đóng gói JSON và độ trễ khứ hồi đường lên mạng diện rộng WAN (`network_overhead_ms` tính theo kích thước gói đồ thị thực tế trên đường lên `10 Mbps` cộng trễ nền `14 ms`). Kết quả chi tiết được tổng hợp tại Bảng 4.5 và Hình 4.2.
+Để đánh giá khách quan sự đánh đổi giữa chất lượng giải thích, tính thuần mô hình và thời gian phản ứng thời gian thực, nhóm thực hiện chạy lệnh `socctl benchmark-xai --samples 12 --gnn-epochs 120` trên cả 3 nút biên với đầy đủ **4 phương pháp đối chứng**: `Dual-Objective GNNExplainer` (120 epoch, áp mask đầy đủ vào `node_edge_mean` + `GATv2Conv`), `Edge_GradXInput` (100% thuần mô hình `BotnetGAT`, 0 heuristic), `Pure_Attention_Rollout` (100% chú ý GATv2 thuần làm mốc ablation) và `Hybrid_Rollout` (Rollout lai `35%` chú ý + `65%` khoảng cách đường cơ sở Normal). Toàn bộ chỉ số `Fidelity+` (càng cao càng tốt) và `Fidelity−` (càng thấp / gần 0 càng tốt) được tính theo đúng chuẩn Yuan và cộng sự (TPAMI 2022) cùng thư viện PyG, kèm theo **Edge ROC-AUC** độc lập ngưỡng. Tại mỗi nút biên, PyTorch bị giới hạn cứng ở **`1` luồng CPU** (`edge_threads = 1`), đối chiếu với Máy chủ Cloud **`16` luồng CPU** (`cloud_threads = 16`) cộng chi phí truyền tải WAN (`22,87 – 23,82 ms/đồ thị` trên đường lên `10 Mbps` + trễ nền `14 ms`). Kết quả chi tiết được tổng hợp tại Bảng 4.5 và Hình 4.2.
 
 
-**BẢNG 4.5: Kết quả đo kiểm chất lượng và độ trễ Graph XAI giữa Biên (1 luồng) và Đám mây (16 luồng + WAN) trên 3 miền IoT**
+**BẢNG 4.5: Kết quả đo kiểm chất lượng (chuẩn Yuan et al., 2022) và độ trễ Graph XAI giữa Biên (1 luồng) và Đám mây (16 luồng + WAN) trên 3 miền IoT**
 
-| Miền (Nút Biên) | Phương pháp XAI | Fidelity+ | Fidelity− | Sparsity (%) | HitRate (%) | Trễ Biên 1L (ms) | Cloud Compute (ms) | Cloud E2E (ms) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| smart_home (client1) | GNNExplainer (40 ep) | 0,8347 | 0,1152 | 76,31 | 28,26 | 489,07 | 596,03 | 619,88 |
-| smart_home (client1) | Attention Rollout | 0,8190 | 0,5135 | 63,75 | 64,14 | 6,44 | 6,85 | 30,70 |
-| smart_factory (client2) | GNNExplainer (40 ep) | 0,7422 | 0,1162 | 72,78 | 25,90 | 559,30 | 707,90 | 731,24 |
-| smart_factory (client2) | Attention Rollout | 0,8595 | 0,7824 | 57,49 | 80,69 | 5,97 | 10,72 | 34,06 |
-| smart_hospital (client3) | GNNExplainer (40 ep) | 0,5386 | 0,1753 | 70,90 | 34,91 | 509,96 | 628,52 | 651,76 |
-| smart_hospital (client3) | Attention Rollout | 0,4909 | 0,2281 | 84,97 | 18,24 | 5,70 | 7,03 | 30,27 |
-| Trung bình 3 miền | GNNExplainer (40 ep) | 0,7052 | 0,1356 | 73,33 | 29,69 | 519,44 | 644,15 | 667,63 |
-| Trung bình 3 miền | Attention Rollout | 0,7231 | 0,5080 | 68,74 | 54,36 | 6,04 | 8,20 | 31,68 |
-*Ghi chú:* Đo trên 12 đồ thị kiểm thử tấn công mỗi miền (tổng cộng 36 đồ thị × 2 phương pháp); trễ truyền tải WAN đo được từ 23,24 đến 23,85 ms/đồ thị.
+| Miền (Nút Biên) | Phương pháp XAI | Fidelity+ (↑) | Fidelity− (↓) | Sparsity (%) | HitRate (%) | Edge AUC | Trễ Biên 1L (ms) | Cloud Compute (ms) | Cloud E2E (ms) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| smart_home (client1) | GNNExplainer (Dual-Obj, 120 ep) | 0,7461 | 0,0679 | 41,57 | 62,96 | 0,5756 | 731,41 | 1.435,16 | 1.458,98 |
+| smart_home (client1) | Edge_GradXInput (Thuần mô hình) | 0,4900 | 0,2953 | 81,97 | 50,87 | 0,8042 | 4,95 | 5,76 | 29,58 |
+| smart_home (client1) | Pure_Attention_Rollout (Thuần GATv2) | 0,3783 | 0,4402 | 40,66 | 48,82 | 0,3713 | 2,43 | 2,45 | 26,27 |
+| smart_home (client1) | Hybrid_Rollout (35% att + 65% feat) | 0,5742 | 0,1210 | 64,61 | 63,30 | 0,7288 | 4,68 | 4,49 | 28,31 |
+| smart_factory (client2) | GNNExplainer (Dual-Obj, 120 ep) | 0,8465 | −0,0336 | 44,47 | 71,00 | 0,6740 | 1.038,26 | 1.889,45 | 1.912,32 |
+| smart_factory (client2) | Edge_GradXInput (Thuần mô hình) | 0,1452 | 0,3257 | 83,84 | 34,10 | 0,6942 | 5,63 | 3,46 | 26,33 |
+| smart_factory (client2) | Pure_Attention_Rollout (Thuần GATv2) | 0,5093 | 0,3013 | 38,86 | 62,45 | 0,4711 | 3,59 | 3,29 | 26,16 |
+| smart_factory (client2) | Hybrid_Rollout (35% att + 65% feat) | 0,7785 | 0,1017 | 57,24 | 80,69 | 0,7702 | 4,95 | 5,09 | 27,96 |
+| smart_hospital (client3) | GNNExplainer (Dual-Obj, 120 ep) | 0,8086 | −0,0641 | 43,48 | 61,48 | 0,5755 | 731,65 | 1.606,64 | 1.629,85 |
+| smart_hospital (client3) | Edge_GradXInput (Thuần mô hình) | 0,4473 | 0,2821 | 79,99 | 43,98 | 0,8019 | 5,15 | 4,61 | 27,82 |
+| smart_hospital (client3) | Pure_Attention_Rollout (Thuần GATv2) | 0,3814 | 0,4839 | 46,82 | 38,63 | 0,3676 | 3,44 | 4,62 | 27,83 |
+| smart_hospital (client3) | Hybrid_Rollout (35% att + 65% feat) | 0,2391 | 0,3886 | 83,69 | 18,24 | 0,5238 | 4,62 | 4,67 | 27,88 |
+| **Trung bình 3 miền** | **GNNExplainer (Dual-Obj, 120 ep)** | **0,8004** | **−0,0099** | **43,17** | **65,15** | **0,6084** | **833,77** | **1.643,75** | **1.667,05** |
+| **Trung bình 3 miền** | **Edge_GradXInput (Thuần mô hình)** | **0,3608** | **0,3010** | **81,93** | **42,98** | **0,7668** | **5,24** | **4,61** | **27,91** |
+| **Trung bình 3 miền** | **Pure_Attention_Rollout (Thuần GATv2)** | **0,4230** | **0,4085** | **42,11** | **49,97** | **0,4033** | **3,15** | **3,45** | **26,75** |
+| **Trung bình 3 miền** | **Hybrid_Rollout (35% att + 65% feat)** | **0,5306** | **0,2038** | **68,51** | **54,08** | **0,6743** | **4,75** | **4,75** | **28,05** |
+*Ghi chú:* Đo trên 12 đồ thị kiểm thử tấn công mỗi miền (tổng cộng 36 đồ thị × 4 phương pháp = 144 phép đo); trễ truyền tải WAN đo được từ 22,87 đến 23,82 ms/đồ thị. Fidelity+ càng cao càng tốt; Fidelity− càng thấp (gần 0) càng tốt.
 
-*Nguồn:* Kết quả thực thi trực tiếp lệnh socctl benchmark-xai trên hệ thống TNver5.
+*Nguồn:* Kết quả thực thi trực tiếp lệnh socctl benchmark-xai trên hệ thống TNver5 (phiên bản XAI chuẩn hóa).
 
-Từ số liệu thực nghiệm tại Bảng 4.5, rút ra ba phát hiện kỹ thuật có ý nghĩa quyết định cho thiết kế hệ thống biên:
+Từ số liệu đối chứng 4 phương pháp tại Bảng 4.5, rút ra bốn phát hiện kỹ thuật có ý nghĩa khoa học và thực tiễn cao:
 
-- **Ưu thế tốc độ vượt trội `5,25 lần` của giải thích trực tiếp tại biên:** Phương pháp `Attention Rollout` thực thi ngay trên `1` luồng CPU biên chỉ mất trung bình **`6,04 ms`** (`5,70 – 6,44 ms`), nhanh gấp **`86,0 lần`** so với `GNNExplainer` tại biên (`519,44 ms`) và nhanh gấp **`5,25 lần`** so với phương án đẩy đồ thị lên Đám mây tính toán đầu cuối (`31,68 ms`, trong đó riêng chi phí đóng gói và trễ mạng WAN đã chiếm `23,48 ms`). Đáng chú ý, trên các đồ thị luồng kích thước nhỏ (`35–50` cạnh), việc bật `16` luồng song song OpenMP trên máy chủ Cloud thậm chí gây chi phí đồng bộ luồng làm `Cloud Compute` chậm hơn nhẹ so với `1` luồng đơn gọn nhẹ (`8,20 ms` so với `6,04 ms`).
-- **Hiệu quả của cơ chế neo chuẩn đường cơ sở Normal:** Nhờ kết hợp trọng số chú ý đa cạnh GATv2 với khoảng cách tới tâm `NORMAL_STD_BASELINE`, `Attention Rollout` đạt `Fidelity+` trung bình **`0,7231`** (lên tới `0,8595` tại `smart_factory` và `0,8190` tại `smart_home`), đồng thời đạt `Fidelity−` trung bình **`0,5080`** và `HitRate` thu hồi đúng cạnh tấn công thực tế đạt **`64,14% – 80,69%`** trên hai miền đầu, vượt xa `GNNExplainer` thuần túy vốn hay chọn tập cạnh quá thưa (`Sparsity = 73,33%`) nên bỏ sót một phần cạnh tấn công song song.
-- **Tính hợp lý của kiến trúc Hybrid XAI phân tầng:** Việc dùng `Attention Rollout` (`~6 ms`) trên mọi cửa sổ trực tuyến bảo đảm thông lượng phòng thủ không độ trễ, trong khi việc kích hoạt `Hybrid XAI` (`0,6 GNNExplainer + 0,4 Rollout`) duy nhất một lần khi đóng gói báo cáo sự cố giúp kết hợp cả tính chọn lọc cấu trúc cao của `GNNExplainer` lẫn khả năng thu hồi cạnh toàn diện của `Rollout` (đạt `Fidelity+ = 0,8813 – 0,8992` trên các sự cố thực nghiệm).
+- **Ưu thế tốc độ vượt trội `5,33 – 5,91 lần` khi giải thích trực tiếp tại biên:** Hai phương pháp thời gian thực tại biên là `Edge_GradXInput` (`5,24 ms` trên 1 luồng CPU) và `Hybrid_Rollout` (`4,75 ms`) nhanh gấp **`5,33 lần`** và **`5,91 lần`** so với đẩy đồ thị lên Đám mây xử lý đầu cuối (`27,91 ms` và `28,05 ms`, trong đó riêng chi phí truyền tải WAN đã chiếm `~23,3 ms`), đồng thời nhanh gấp **`159 – 175 lần`** so với `Dual-Objective GNNExplainer` (`833,77 ms`). Trên đồ thị nhỏ (`35–50` cạnh), bật `16` luồng OpenMP ở Cloud làm chi phí đồng bộ luồng tăng mạnh (`1.643,75 ms` so với `833,77 ms` trên 1 luồng đối với GNNExplainer).
+- **Hiệu quả nổi bật của `Edge_GradXInput` thuần mô hình (0 heuristic):** Đạt **Edge AUC trung bình cao nhất `0,7668`** (đạt tới `0,8042` tại `smart_home` và đặc biệt cứu hẳn miền Non-IID khó nhất `smart_hospital` với `0,8019` so với `0,5238` của `Hybrid_Rollout`), chứng minh trọng số `BotnetGAT` thực sự phân biệt sắc nét các cạnh tấn công mà không phụ thuộc đường cơ sở thủ công. Do `Edge_GradXInput` chọn tập cạnh rất cô đọng (`Sparsity = 81,93%`), ở ngưỡng cứng `0,5` một phần cạnh tấn công song song còn lại trong `G ∖ G_S` khiến `Fidelity+` ở mức `0,3608`.
+- **Phân tích minh bạch hạn chế của `Pure_Attention_Rollout` và bước nhảy vọt của `Dual-Objective GNNExplainer`:** Khi loại bỏ hoàn toàn thành phần khoảng cách đặc trưng, `Pure_Attention_Rollout` chỉ đạt `Edge AUC = 0,4033` vì phép Softmax theo đỉnh đích của `GATv2Conv` chia nhỏ trọng số $\alpha$ khi nhiều cạnh tấn công song song hội tụ về cùng Gateway. Ở chiều ngược lại, việc sửa `BotnetGAT.encode_graph` để che đồng thời `node_edge_mean`, `edge_attr` và nâng cấp hàm mục tiêu kép (`Sufficiency + Necessity`) giúp `Dual-Objective GNNExplainer` đạt **`Fidelity+ = 0,8004`**, **`Fidelity− = −0,0099`** (gần 0 tuyệt đối) và `HitRate = 65,15%`; tuy nhiên `Edge AUC` mới đạt `0,6084` do bản chất nhiều cạnh tấn công trùng lặp trên đồ thị nhỏ và được ghi nhận thẳng thắn là hạn chế cần cải tiến.
+- **Tính hợp lý của kiến trúc XAI phân tầng theo ngữ cảnh ID/OOD:** Luồng trực tuyến dùng `Edge_GradXInput` (`5,24 ms`, thuần mô hình) cho tấn công đã biết, tự động chuyển sang `Hybrid_Rollout` (`4,75 ms`, `Fidelity+ = 0,5306`, `Fidelity− = 0,2038`, không cần logit lớp mới) cho cửa sổ OOD tấn công lạ, và chỉ kích hoạt `Hybrid Incident XAI` kết hợp `Dual-Objective GNNExplainer` duy nhất một lần khi đóng gói hồ sơ sự cố `INC-xxx`.
 
-**HÌNH 4.2: So sánh độ trễ thực thi Biên (1 luồng) – Cloud E2E (thang logarit) và chất lượng giải thích Fidelity+, Sparsity trên 3 miền IoT**
+**HÌNH 4.2: So sánh độ trễ thực thi Biên (1 luồng) – Cloud E2E và chất lượng giải thích Fidelity+ (↑), Fidelity− (↓), Edge AUC của 4 phương pháp XAI trên 3 miền IoT**
 
-*Ghi chú:* Attention Rollout tại biên duy trì độ trễ ổn định quanh mức 6 ms, đáp ứng trọn vẹn yêu cầu kích hoạt giảm thiểu phẫu thuật theo thời gian thực.
+*Ghi chú:* Edge_GradXInput (5,24 ms) và Hybrid_Rollout (4,75 ms) duy trì độ trễ ~5 ms tại biên, nhanh gấp 5,33–5,91 lần Cloud E2E, đáp ứng trọn vẹn yêu cầu giảm thiểu phẫu thuật thời gian thực.
 
 *Nguồn:* Vẽ từ kết quả thực nghiệm đo kiểm benchmark-xai trên 3 Nút Biên TNver5.
 
@@ -967,7 +981,7 @@ Sau khi gán nhãn lớp thứ 5 là `Slowloris` (họ giảm thiểu `slowloris
 
 ### ***4.4.3. Giai đoạn mở rộng thứ hai (5 → 6 lớp): Sự cố BruteForce tại Smart Factory, gộp đa miền và vòng lặp Flower FedAvg***
 
-Để kiểm chứng khả năng mở rộng liên tục không quên cả 4 lớp gốc lẫn lớp thứ 5 vừa học, nhóm thực hiện phát động cuộc tấn công lạ thứ hai gồm **`18` yêu cầu đăng nhập sai liên tiếp** vào `/iot/login` trên cổng `:9002` của `client2` (`smart_factory`), gây phản hồi `HTTP 401` rồi khóa tài khoản **`HTTP 423 Locked`**. Điều kiện kép (`AUTH_LOCKOUT` VÀ `Unknown_OOD` với `d_cos = 0,1904 > 0,1800`, `d_beh = 3,6927 > 1,18 × 2,7454`) lập tức cô lập `client2` và xuất báo cáo **`INC-002`**. Ở sự cố này, bộ `Hybrid_GNNExplainer_Rollout` đạt chất lượng giải thích rất cao **`Fidelity+ = 0,8992`**, `Sparsity = 60,00%` (`1.068,29 ms`), cắt tỉa **`55,24%`** cạnh nền (`210 → 94` cạnh, `0` IP thô). Máy chủ RCA chỉ ra ba đặc trưng đột biến `N_IN_Conn_P_DstIP` (`Z = +8,329`), `state_number` (`Z = +3,883`) và `N_IN_Conn_P_SrcIP` (`Z = +3,579`), khớp chính xác **`Credential_BruteForce [MITRE T1110]`** với **`MatchScore = 96,74%`**.
+Để kiểm chứng khả năng mở rộng liên tục không quên cả 4 lớp gốc lẫn lớp thứ 5 vừa học, nhóm thực hiện phát động cuộc tấn công lạ thứ hai gồm **`18` yêu cầu đăng nhập sai liên tiếp** vào `/iot/login` trên cổng `:9002` của `client2` (`smart_factory`), gây phản hồi `HTTP 401` rồi khóa tài khoản **`HTTP 423 Locked`**. Điều kiện kép (`AUTH_LOCKOUT` VÀ `Unknown_OOD` với `d_cos = 0,1904 > 0,1800`, `d_beh = 3,6927 > 1,18 × 2,7454`) lập tức cô lập `client2` và xuất báo cáo **`INC-002`**. Ở sự cố này, bộ `Hybrid_GNNExplainer_Rollout` giữ vững xác suất dự đoán trên đồ thị con giải thích **`P(y|G_S) = 0,8992`** (`Sparsity = 60,00%`, `1.068,29 ms`), cắt tỉa **`55,24%`** cạnh nền (`210 → 94` cạnh, `0` IP thô). Máy chủ RCA chỉ ra ba đặc trưng đột biến `N_IN_Conn_P_DstIP` (`Z = +8,329`), `state_number` (`Z = +3,883`) và `N_IN_Conn_P_SrcIP` (`Z = +3,579`), khớp chính xác **`Credential_BruteForce [MITRE T1110]`** với **`MatchScore = 96,74%`**.
 
 
 **BẢNG 4.6: Tiến trình 15 epoch huấn luyện lại mở rộng lớp tuần tự v1 → v2 (4 → 5 lớp) và v2 → v3 (5 → 6 lớp) tại Máy chủ**
@@ -1054,7 +1068,7 @@ Quá trình huấn luyện mở rộng lên 6 lớp (`v2 → v3`) hoàn tất tr
 | 1. Cam kết 0 rò rỉ IP thô & tối thiểu hóa dữ liệu | Quét count_raw_ip_leaks trên mọi gói JSON = 0 IP; cắt tỉa 82,86% (INC-001) và 55,24% (INC-002), TB 69,05%. | ĐẠT (100%) |
 | 2. Chống nhiễm độc FL khi nút biên đang gặp nạn | Nút bị nạn chuyển ngay sang AFFECTED_ISOLATED, chặn RuntimeError khi gọi fit() và được [SKIP] khi Rollout. | ĐẠT (100%) |
 | 3. Chống báo động giả OOD nhờ Điều kiện Kép | Tấn công đã biết ở v1 được giảm thiểu phẫu thuật giữ HEALTHY; chỉ cô lập khi có cả OOD lẫn suy giảm Gateway thật. | ĐẠT (100%) |
-| 4. Chống đảo ngược XAI ở cửa sổ mật độ tấn công cao | Ca kiểm thử số 12 xác nhận Attention Rollout neo chuẩn Normal giữ Fidelity+ cao ngay cả khi cạnh độc hại > 50%. | ĐẠT (100%) |
+| 4. Chống đảo ngược XAI ở cửa sổ mật độ tấn công cao | Ca kiểm thử số 12 xác nhận Hybrid_Rollout neo chuẩn Normal đạt Fidelity+ ≥ 0,70 và Fidelity− ≤ 0,25 ngay cả khi cạnh độc hại > 50%. | ĐẠT (100%) |
 | 5. Chống quên thảm khốc qua mở rộng tuần tự 4→5→6 | Base 4-Class Acc giữ vững 96,88% ở v2 và 95,83%–96,88% ở v3; Cổng kiểm định chặn chính xác bản chạy 94,79% (<95%). | ĐẠT (100%) |
 | 6. Phòng thủ phẫu thuật không gây tự từ chối dịch vụ | Các miền được tiêm phòng v2, v3 chặn đứng Slowloris (98,86%) và BruteForce (95,85%) trong khi /iot/status giữ 200 OK. | ĐẠT (100%) |
 *Ghi chú:* Toàn bộ 6 mục tiêu an ninh thiết kế tại Chương 2 đều có bằng chứng kiểm chứng tự động tương ứng.
@@ -1067,10 +1081,11 @@ Quá trình huấn luyện mở rộng lên 6 lớp (`v2 → v3`) hoàn tất tr
 **1. Ưu điểm nổi bật đã đạt được:**
 
 - Giải quyết trọn vẹn bài toán phòng thủ hợp tác trên **3 miền IoT độc lập** với dữ liệu thực sự không rò rỉ, kết hợp lưu trữ kiểm toán bền vững trên **PostgreSQL 16 (10 bảng ORM)** và giao diện **Web Console 7 trang** không chứa bất kỳ thành phần giả lập nào.
-- Chứng minh thực nghiệm lợi thế độ trễ đầu cuối gấp **`5,25 lần`** của giải thích `Attention Rollout` trực tiếp tại biên (`6,04 ms` trên 1 luồng CPU) so với giải thích trên Đám mây (`31,68 ms`), đồng thời tận dụng mặt nạ XAI để cắt bỏ trung bình **`69,05%`** cạnh giao tiếp nội bộ trước khi xuất báo cáo ẩn danh (`0` IP thô).
+- Chứng minh thực nghiệm lợi thế độ trễ đầu cuối gấp **`5,33 – 5,91 lần`** khi giải thích trực tiếp tại biên (`Edge_GradXInput` thuần mô hình `5,24 ms` với `Edge AUC = 0,7668` và `Hybrid_Rollout` `4,75 ms` trên 1 luồng CPU so với `27,91 – 28,05 ms` trên Đám mây), đồng thời tận dụng mặt nạ XAI để cắt bỏ trung bình **`69,05%`** cạnh giao tiếp nội bộ trước khi xuất báo cáo ẩn danh (`0` IP thô).
 - Thiết lập chu trình miễn dịch chủ động liên miền: khi một miền gặp hình thái tấn công mới, các miền khỏe mạnh còn lại được tiêm phòng mô hình mở rộng lớp chỉ sau `~22–27 giây` huấn luyện trên CPU và chống chịu thành công cuộc tấn công đó với trạng thái dịch vụ `HTTP 200 OK`.
 **2. Hạn chế tồn tại cần lưu ý:**
 
+- **Hạn chế của giải thích dựa trên chú ý thuần và tối ưu mặt nạ trên đồ thị đa cạnh nhỏ:** Thực nghiệm ablation tại Bảng 4.5 cho thấy `Pure_Attention_Rollout` thuần `GATv2Conv` chỉ đạt `Edge AUC = 0,4033` do hiệu ứng chia nhỏ trọng số Softmax khi nhiều luồng tấn công song song hội tụ về cùng một Gateway; trong khi `Dual-Objective GNNExplainer` dù đã cải thiện mạnh độ trung thực chuẩn (`Fidelity+ = 0,8004`, `Fidelity− = −0,0099`, `HitRate = 65,15%`) nhưng vẫn chỉ đạt `Edge AUC = 0,6084` và độ trễ cao (`833,77 ms`). Do đó hệ thống buộc phải áp dụng chiến lược phân tầng dùng `Edge_GradXInput` cho lớp đã biết và `Hybrid_Rollout` (có kết hợp khoảng cách tới đường cơ sở `NORMAL_STD_BASELINE`) cho cửa sổ OOD chưa có nhãn.
 - Do cơ chế cộng nhiễu vi phân ngẫu nhiên σ_DP = 0,05 trên tập đồ thị con kích thước nhỏ, nếu ép số vòng huấn luyện lại xuống thấp (`12 epoch`), độ chính xác tập kiểm định 4 lớp gốc có thể dao động sát ngưỡng biên `94,79%` so với ngưỡng cứng `95,0%` (`91/96` so với `92/96` mẫu); do đó trong vận hành thực tế cần duy trì tối thiểu `15–18 epoch`.
 - Trong `DualModeStrategy` của Flower 1.40, khi gọi vòng `FedAvg` ngay sát thời điểm một nút biên vừa thoát cô lập, kênh gRPC có thể cần vài giây để đồng bộ lại thuộc tính kết nối; ngoài ra bộ bắt gói `OptionalScapySniffer` trên Windows yêu cầu cài đặt trình điều khiển Npcap ở quyền Administrator.
 Tổng kết lại, Chương 4 đã cung cấp hệ thống bằng chứng định lượng đầy đủ, trung thực trên toàn bộ 5 nhóm kịch bản thực nghiệm, khẳng định tính khả thi, độ chính xác, tốc độ phản ứng thời gian thực và mức độ bảo đảm quyền riêng tư nghiêm ngặt của khung hệ thống `TNver5`.
@@ -1084,7 +1099,7 @@ Tổng kết lại, Chương 4 đã cung cấp hệ thống bằng chứng đị
 
 - **Về mô hình học sâu đồ thị và pipeline dữ liệu đa miền:** Đã xây dựng pipeline chuyển đổi `90.477` luồng UNSW Bot-IoT thành `3 × 400` đồ thị chuẩn hóa độc lập không rò rỉ cho 3 miền (`smart_home`, `smart_factory`, `smart_hospital`) cùng tập đối chứng công khai `server_base_replay.pt`. Mô hình `BotnetGAT` 28 tensor sử dụng `GATv2Conv` và `Dual Pooling` đạt độ chính xác `96,25%` khi huấn luyện liên kết 25 vòng (vượt `+10,00%` so với mô hình cục bộ đơn lẻ) và đạt `93,75%` (`95,83%` trên Replay Val) khi kiểm định độc lập không rò rỉ.
 - **Về phát hiện tấn công lạ và bảo vệ an toàn Học liên kết:** Đã thiết kế bộ phát hiện `DualSpaceOODEngine` kết hợp khoảng cách Cosine 128 chiều, khoảng cách hành vi pha trộn đỉnh bùng phát 10 chiều, năng lượng tự do và Entropy, phối hợp chặt chẽ với máy trạng thái **Điều kiện Kép** trên 7 nhóm suy giảm tài nguyên thật của `IoTGateway` để cô lập kịp thời nút bị nạn (`AFFECTED_ISOLATED`) và ngăn chặn hoàn toàn nguy cơ nhiễm độc vòng lặp `FedAvg`.
-- **Về Giải thích đồ thị thời gian thực và quyền riêng tư Subgraph-Only Privacy:** Đã chứng minh thuật toán `Attention Rollout` neo chuẩn Normal đạt độ trễ trung bình chỉ **`6,04 ms`** trên 1 luồng CPU biên (nhanh gấp **`5,25 lần`** so với xử lý đầu cuối qua Đám mây `31,68 ms`), đồng thời kết hợp `Hybrid XAI` để cắt bỏ trung bình **`69,05%`** (lên tới `82,86%`) cạnh giao tiếp nội bộ bình thường, băm `HMAC-SHA256` muối cục bộ 32 byte và cộng nhiễu vi phân σ_DP = 0,05 với **`0` địa chỉ IP thô** rò rỉ.
+- **Về Giải thích đồ thị thời gian thực và quyền riêng tư Subgraph-Only Privacy:** Đã xây dựng kiến trúc XAI phân tầng minh bạch gồm `Edge_GradXInput` thuần mô hình (`5,24 ms`, `Edge AUC = 0,7668`, nhanh gấp `5,33 lần` Cloud E2E `27,91 ms`) cho tấn công đã biết, `Hybrid_Rollout` (`4,75 ms`, nhanh gấp `5,91 lần` Cloud E2E `28,05 ms`, `Fidelity+ = 0,5306`, `Fidelity− = 0,2038` theo chuẩn Yuan et al., 2022) cho cửa sổ OOD và `Dual-Objective GNNExplainer` (`Fidelity+ = 0,8004`, `Fidelity− = −0,0099`), kết hợp cắt bỏ trung bình **`69,05%`** (lên tới `82,86%`) cạnh giao tiếp nội bộ bình thường, băm `HMAC-SHA256` muối cục bộ 32 byte và cộng nhiễu vi phân σ_DP = 0,05 với **`0` địa chỉ IP thô** rò rỉ.
 - **Về tự động hóa phân tích sự cố, mở rộng lớp không quên và tiêm phòng chủ động:** Đã hiện thực hóa mô-đun phân tích RCA `Z-score` đối chiếu 10 hồ sơ `MITRE ATT&CK` (đạt độ khớp `96,98%` với `T1499.001 Slowloris` và `96,74%` với `T1110 BruteForce`), kỹ thuật khâu ghép đồ thị con kết hợp chưng cất tri thức `LwF` mở rộng tuần tự `4 → 5 → 6` lớp vượt Cổng kiểm định (`Base ≥ 95,83%–96,88%`, `Lớp mới 95,00%–100,00%`) và tiêm phòng mục tiêu giúp các miền khỏe mạnh duy trì dịch vụ `HTTP 200 OK` bằng giảm thiểu phẫu thuật.
 - **Về hoàn thiện kỹ thuật phần mềm:** Đã tích hợp đồng bộ hệ quản trị cơ sở dữ liệu PostgreSQL 16 (10 bảng ORM), Cloud Web Console 7 trang tách biệt, 3 giao diện biên chỉ đọc, bộ 13 lệnh điều hành `socctl` và bộ 13 ca kiểm thử tự động `pytest`.
 **2. Kiến nghị và hướng phát triển tiếp theo**
@@ -1119,21 +1134,23 @@ Tổng kết lại, Chương 4 đã cung cấp hệ thống bằng chứng đị
 
 [10] Ying, R., Bourgeois, D., You, J., Zitnik, M. và Leskovec, J., GNNExplainer: Generating Explanations for Graph Neural Networks, *Advances in Neural Information Processing Systems (NeurIPS)*, tập 32, tr. 9240–9251, Vancouver, Canada, tháng 12/2019.
 
+[11] Yuan, H., Yu, H., Gui, S. và Ji, S., Explainability in Graph Neural Networks: A Taxonomic Survey, *IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI)*, tập 45, số 5, tr. 5782–5799, (2023; bản trực tuyến 2022).
+
 **3. Danh mục các Website tham khảo**
 
-[11] FastAPI, FastAPI Web Framework Documentation, https://fastapi.tiangolo.com/, truy cập ngày 14/12/2026.
+[12] FastAPI, FastAPI Web Framework Documentation, https://fastapi.tiangolo.com/, truy cập ngày 14/12/2026.
 
-[12] Flower Labs, Flower Federated AI Framework Documentation, https://flower.ai/docs/, truy cập ngày 14/12/2026.
+[13] Flower Labs, Flower Federated AI Framework Documentation, https://flower.ai/docs/, truy cập ngày 14/12/2026.
 
-[13] MITRE Corporation, MITRE ATT&CK Enterprise Matrix Documentation, https://attack.mitre.org/, truy cập ngày 14/12/2026.
+[14] MITRE Corporation, MITRE ATT&CK Enterprise Matrix Documentation, https://attack.mitre.org/, truy cập ngày 14/12/2026.
 
-[14] PostgreSQL Global Development Group, PostgreSQL 16 Official Documentation, https://www.postgresql.org/docs/16/, truy cập ngày 14/12/2026.
+[15] PostgreSQL Global Development Group, PostgreSQL 16 Official Documentation, https://www.postgresql.org/docs/16/, truy cập ngày 14/12/2026.
 
-[15] PyTorch Geometric Team, PyTorch Geometric Documentation for GATv2Conv and Explainer, https://pytorch-geometric.readthedocs.io/, truy cập ngày 14/12/2026.
+[16] PyTorch Geometric Team, PyTorch Geometric Documentation for GATv2Conv and Explainer, https://pytorch-geometric.readthedocs.io/, truy cập ngày 14/12/2026.
 
-[16] Scapy Community, Scapy Packet Manipulation Documentation, https://scapy.readthedocs.io/, truy cập ngày 14/12/2026.
+[17] Scapy Community, Scapy Packet Manipulation Documentation, https://scapy.readthedocs.io/, truy cập ngày 14/12/2026.
 
-[17] SQLAlchemy Project, SQLAlchemy 2.0 ORM Documentation, https://docs.sqlalchemy.org/, truy cập ngày 14/12/2026.
+[18] SQLAlchemy Project, SQLAlchemy 2.0 ORM Documentation, https://docs.sqlalchemy.org/, truy cập ngày 14/12/2026.
 
 [18] UNSW Canberra Cyber Range Lab, The Bot-IoT Dataset Repository, https://research.unsw.edu.au/projects/bot-iot-dataset, truy cập ngày 14/12/2026.
 

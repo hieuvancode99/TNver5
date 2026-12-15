@@ -285,10 +285,17 @@ class ServerRetrainer:
 
         train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
 
+        shared_proj_params = [
+            p for n, p in model.named_parameters() if n.startswith("classifier.") and not n.startswith("classifier.4.")
+        ]
+        out_head_params = [
+            p for n, p in model.named_parameters() if n.startswith("classifier.4.")
+        ]
         optimizer = torch.optim.AdamW(
             [
-                {"params": list(model.backbone_parameters()), "lr": backbone_lr * 0.25},
-                {"params": list(model.head_parameters()), "lr": head_lr},
+                {"params": list(model.backbone_parameters()), "lr": backbone_lr * 0.15},
+                {"params": shared_proj_params, "lr": head_lr * 0.25},
+                {"params": out_head_params, "lr": head_lr},
             ],
             weight_decay=1e-4,
         )
@@ -334,7 +341,7 @@ class ServerRetrainer:
                     elif pname in anchor_state and param.shape == anchor_state[pname].shape:
                         reg_loss = reg_loss + ((param - anchor_state[pname]) ** 2).mean()
 
-                loss = ce_loss + 1.8 * kd_loss + 0.35 * reg_loss
+                loss = ce_loss + 2.2 * kd_loss + 0.5 * reg_loss
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=3.0)
                 optimizer.step()

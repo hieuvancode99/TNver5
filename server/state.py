@@ -1072,7 +1072,7 @@ class ServerState:
     # --- M10 XAI Benchmark (Fidelity/Sparsity/HitRate + Edge vs Cloud Latency) ---
 
     async def run_xai_benchmark(
-        self, samples: int = 12, edge_threads: int = 1, gnn_epochs: int = 40
+        self, samples: int = 12, edge_threads: int = 1, gnn_epochs: int = 120
     ) -> XAIBenchmarkSummary:
         latest_mv = self.get_latest_model_version()
         cloud_model, _ = load_model_checkpoint(Path(latest_mv.checkpoint_path), device="cpu")
@@ -1118,7 +1118,12 @@ class ServerState:
             net_overhead_ms = round(14.0 + (per_graph_bytes * 8.0 / 10_000_000.0) * 1000.0, 2)
 
             summary_map = edge_res.get("summary", {})
-            for method_name in ("GNNExplainer", "Attention_Rollout"):
+            for method_name in (
+                "GNNExplainer",
+                "Edge_GradXInput",
+                "Pure_Attention_Rollout",
+                "Hybrid_Rollout",
+            ):
                 m_stats = summary_map.get(method_name)
                 if not m_stats:
                     continue
