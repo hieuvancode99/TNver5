@@ -38,3 +38,8 @@ server_storage/
 Thumbs.db
 .vscode/
 .idea/
+
+# Word documents & Office temporary lock files (keep Markdown report sources tracked)
+*.doc
+*.docx
+~$*
