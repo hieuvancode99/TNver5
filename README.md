@@ -2,11 +2,11 @@
 
 Hệ thống giám sát và phòng thủ xâm nhập IoT đa miền chạy trên kiến trúc **1 Cloud Monitoring & Retraining Server + 3 Edge Clients** (`smart_home`, `smart_factory`, `smart_hospital`), tích hợp:
 - Mô hình **Federated `BotnetGAT`** khớp 100% `fed_gat_global_model_4cls.pth` (`NODE_DIM=4`, `EDGE_DIM=10`, `HIDDEN_DIM=64`, Dual Pooling 128-dim), hỗ trợ mở rộng động `4 -> 5 -> 6 -> ... -> K` lớp bảo toàn trọng số lớp cũ.
-- **Pipeline đồ thị hóa từ CSV không rò rỉ dữ liệu** (`data_pipeline/csv_to_graphs.py`) chia đều cho 3 Client + tập chuẩn `server_base_replay.pt`.
-- **Hybrid Graph XAI** (`GNNExplainer` + `Attention Rollout`) đo `Fidelity+`, `Fidelity-`, `Sparsity`, `HitRate` và **so sánh thời gian sinh giải thích Edge (1-thread) vs Cloud Compute vs Cloud End-to-End** (`socctl benchmark-xai`).
-- **Subgraph-Only Privacy**: Dùng XAI cắt tỉa cạnh nội bộ bình thường theo `Sparsity`, băm IP bằng `HMAC-SHA256` (salt cục bộ tại Edge), 0 byte payload, cộng nhiễu DP nhẹ (`sigma=0.05`).
-- **Flower (`flwr`) gRPC 2 Chế độ (`:8080`)**: Chế độ 1 (`FedAvg` trên Client `HEALTHY`) & Chế độ 2 (Targeted Rollout + Local Federated Evaluation bỏ qua Client `AFFECTED_ISOLATED`).
-- **Lưu trữ quan hệ PostgreSQL 16 (Docker)** với 9 bảng qua SQLAlchemy 2.x + xuất báo cáo CSV/JSON (`socctl export-report`).
+- **Pipeline đồ thị hóa từ CSV không rò rỉ dữ liệu** (`data_pipeline/csv_to_graphs.py`) chia theo 3 lát cắt tuần tự `seq` + `StandardScaler` cục bộ cho 3 Client (`dataset_manifest.json` dùng đường dẫn tương đối portable chạy được trên mọi máy) + tập chuẩn `server_base_replay.pt`.
+- **Graph XAI phân tầng minh bạch** gồm 4 phương pháp đối chứng: `Dual-Objective GNNExplainer` (mặt nạ cạnh che cả `node_edge_mean` + `GATv2Conv`, tối ưu kép Sufficiency & Necessity), `Edge_GradXInput` (100% thuần mô hình cho tấn công đã biết, ~5,2 ms, 0 heuristic), `Pure_Attention_Rollout` (mốc ablation thuần GATv2) và `Hybrid_Rollout` (35% chú ý + 65% khoảng cách đường cơ sở Normal cho cửa sổ OOD, ~4,8 ms). Đo theo **chuẩn Yuan et al. (TPAMI 2022) / PyG**: `Fidelity+` (↑, cao tốt), `Fidelity-` (↓, thấp/gần 0 tốt), `Sparsity`, `HitRate`, và so sánh độ trễ **Edge (1-thread) vs Cloud Compute vs Cloud End-to-End** (`socctl benchmark-xai`).
+- **Subgraph-Only Privacy**: Dùng XAI cắt tỉa cạnh nội bộ bình thường theo `Sparsity`, băm IP bằng `HMAC-SHA256` (salt cục bộ 32 byte tại Edge), 0 IP thô / 0 byte payload rời khỏi Edge ở pha vận hành, cộng nhiễu hóa đặc trưng Gaussian nhẹ (`sigma=0.05`, lấy cảm hứng từ DP — chưa có chứng minh ngân sách `(ε, δ)` chặt).
+- **Flower (`flwr==1.40.0`, đã ghim trong `requirements.txt`) gRPC 2 Chế độ (`:8080`)**: Chế độ 1 (`FedAvg` trên Client `HEALTHY`) & Chế độ 2 (Targeted Rollout + Local Federated Evaluation bỏ qua Client `AFFECTED_ISOLATED`).
+- **Lưu trữ quan hệ PostgreSQL 16 (Docker)** với 10 bảng ORM qua SQLAlchemy 2.x + xuất báo cáo CSV/JSON (`socctl export-report`).
 - **Cloud Console 7 trang kiểu Microservice (`:8000`)**: 6 trang giám sát Read-Only (`/fleet`, `/xai`, `/privacy`, `/incidents`, `/fl`, `/benchmark`) + 1 trang điều hành huấn luyện lại (`/retrain`), tuyệt đối không có nút giả lập sự kiện.
 
 ---
@@ -15,7 +15,7 @@ Hệ thống giám sát và phòng thủ xâm nhập IoT đa miền chạy trên
 
 | Thành phần | Cổng | Vai trò |
 | :--- | :--- | :--- |
-| PostgreSQL 16 (Docker) | `:5432` | Lưu trữ bền vững 9 bảng quan hệ (`tnver5_soc`) |
+| PostgreSQL 16 (Docker) | `:5432` | Lưu trữ bền vững 10 bảng quan hệ (`tnver5_soc`) |
 | Cloud Monitoring Server | `:8000` | 7 trang Web Console (`/fleet`, `/xai`, `/privacy`, `/incidents`, `/retrain`, `/fl`, `/benchmark`) & API |
 | Flower Persistent gRPC | `:8080` | Điều phối `FedAvg` & `Federated Evaluation` |
 | `client1` (`smart_home`) | `:8001` / `:9001` | Edge Read-Only UI / IoT Gateway (TCP HTTP + UDP Sensor) |
@@ -25,6 +25,11 @@ Hệ thống giám sát và phòng thủ xâm nhập IoT đa miền chạy trên
 ---
 
 ## 2. Khởi chạy Hệ thống
+
+### Bước 0: Cài đặt thư viện (đã ghim `flwr==1.40.0`)
+```powershell
+pip install -r requirements.txt
+```
 
 ### Bước 1: Bật PostgreSQL 16 trên Docker
 Sao chép `.env.example` thành `.env` (chỉnh `DATABASE_URL` nếu bạn muốn trỏ tới container PostgreSQL sẵn có), hoặc chạy container mới:
@@ -53,7 +58,7 @@ docker compose up -d
 | :--- | :--- |
 | `socctl prepare-data --csv data/UNSW_2018_IoT_Botnet_Final_10_Best.csv --clients 3` | Đọc CSV, làm sạch, chuẩn hóa riêng từng Client, tạo 3×400 đồ thị + `server_base_replay.pt`, kiểm định `fed_gat_global_model_4cls.pth`. |
 | `socctl distribute-data` | Đẩy gói đồ thị xuống `client1`, `client2`, `client3`, xác minh SHA-256 & đồng bộ Base Prototypes 128 chiều. |
-| `socctl benchmark-xai --samples 12` | **[M10]** Đánh giá `Fidelity+/Fidelity-/Sparsity/HitRate` trên tập Test 4 lớp & so sánh độ trễ Edge vs Cloud, cập nhật lên `/benchmark` và `/xai`. |
+| `socctl benchmark-xai --samples 12 --gnn-epochs 120` | **[M10]** Đánh giá 4 phương pháp XAI (`GNNExplainer`, `Edge_GradXInput`, `Pure_Attention_Rollout`, `Hybrid_Rollout`) theo chuẩn `Fidelity+ (↑)` / `Fidelity- (↓)` / `Sparsity` / `HitRate` & so sánh độ trễ Edge vs Cloud. |
 | `socctl clients` | Xem bảng trạng thái 3 Client (`HEALTHY` / `AFFECTED_ISOLATED`), phiên bản model và tài nguyên Gateway. |
 | `socctl incidents` | Liệt kê các báo cáo sự cố chưa biết (`INC-xxx`) đã nhận từ Edge Clients. |
 | `socctl inspect [INC_ID]` | Hiển thị RCA, Z-score 10 đặc trưng, kiểm toán `Subgraph-Only Privacy` và bảng đối chiếu MITRE ATT&CK. |
@@ -70,7 +75,7 @@ docker compose up -d
 ## 4. Kịch bản Kiểm chứng Nghiệm thu (Lab Nội bộ)
 
 1. **Kiểm tra trạng thái bình thường:** Truy cập `http://<HOST>:9001/iot/status`, `:9002/iot/status`, `:9003/iot/status` bằng `curl` — cả 3 đều trả `HTTP 200 OK`.
-2. **Đánh giá chuẩn M10:** Chạy `.\scripts\socctl.ps1 benchmark-xai --samples 12`, kiểm tra biểu đồ độ trễ Edge vs Cloud tại `http://localhost:8000/benchmark` và Subgraph XAI 3 miền tại `http://localhost:8000/xai`.
+2. **Đánh giá chuẩn M10:** Chạy `.\scripts\socctl.ps1 benchmark-xai --samples 12 --gnn-epochs 120`, kiểm tra biểu đồ độ trễ Edge vs Cloud tại `http://localhost:8000/benchmark` và Subgraph XAI 3 miền tại `http://localhost:8000/xai`.
 3. **Kiểm thử phát hiện tức thì tấn công ĐÃ BIẾT ở Model `v1` (trước khi huấn luyện lại):**
    - Các mẫu quét kết nối TCP lặp nhanh / đóng-mở liên tục vào `:9001` được Gateway trích xuất về đúng phân bố lớp `Reconnaissance` gốc → Model `v1` nhận diện *In-Distribution*, kích hoạt **Surgical Active Mitigation** (`recon`) và hiển thị Subgraph XAI trên `/xai` trong khi `client1` giữ xanh `HEALTHY` (`200 OK`).
    - Khi bật thêm cờ `--enable-scapy` (Admin + Npcap), Edge Client nhận diện thêm các mẫu quét/bão gói TCP SYN tầng L3/L4 thuộc 3 lớp gốc `Reconnaissance`, `DoS`, `DDoS` ngay ở `v1` (tự động fallback an toàn nếu chưa cài Npcap).
@@ -93,11 +98,17 @@ docker compose up -d
 
 ---
 
-## 5. Chạy Bộ Kiểm thử Tự động (`pytest`)
+## 5. Chạy Bộ Kiểm thử Tự động (`pytest` — 13 kịch bản)
 
 ```powershell
-python -m pytest tests/test_csv_to_graphs.py -v
-python -m pytest tests/test_kali_attack_effects.py -v
-python -m pytest tests/test_v1_known_scapy_and_multidomain_merge.py -v
-python -m pytest tests/test_e2e_3clients_incident.py -v
+python -m pytest -v
 ```
+*(Hoặc chạy lẻ từng tệp: `test_csv_to_graphs.py`, `test_kali_attack_effects.py`, `test_v1_known_scapy_and_multidomain_merge.py`, `test_e2e_3clients_incident.py`.)*
+
+---
+
+## 6. Ghi chú Phạm vi & Giới hạn Phòng thí nghiệm
+
+- **Phân vùng dữ liệu 3 miền:** 3 miền IoT được chia theo 3 lát cắt tuần tự cột `seq` từ tập UNSW Bot-IoT kèm `StandardScaler` độc lập (tạo lệch phân phối đặc trưng theo thời gian — *feature/temporal shift*), tỷ lệ 4 lớp nhãn là cân bằng (chưa mô phỏng *label-skew* Dirichlet).
+- **Môi trường triển khai lab:** 1 Cloud Server và 3 Edge Clients chạy đa tiến trình trên cùng một máy chủ kiểm thử (giới hạn `1` luồng CPU mô phỏng biên + mô phỏng trễ mạng WAN `14 ms + 10 Mbps`).
+- **Tệp staging & nhiễu Gaussian:** Tệp `data/staged_graphs/client_*_graphs.pt` chứa dữ liệu UNSW công khai cho bước cấp phát khởi tạo phòng lab (không dùng trong pha vận hành; `server_base_replay.pt` và mọi luồng Edge → Cloud cam kết `0` IP thô). Nhiễu Gaussian `sigma=0.05` mang tính làm mờ đặc trưng lấy cảm hứng từ DP, chưa áp cắt ngưỡng L2 sensitivity và chưa cung cấp chứng minh ngân sách `(ε, δ)` chặt.
