@@ -178,6 +178,12 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
                 "Pure_Attention_Rollout",
                 "Hybrid_Rollout",
             }
+            # Edge -> Cloud latency is measured over a real HTTP round trip, not a fixed WAN formula
+            for r in bench["rows"]:
+                assert r["cloud_compute_ms"] > 0.0
+                assert r["network_overhead_ms"] > 0.0
+                assert r["cloud_e2e_ms"] >= r["cloud_compute_ms"]
+                assert abs(r["cloud_e2e_ms"] - (r["cloud_compute_ms"] + r["network_overhead_ms"])) < 0.05
             xai_state = client.get(f"{base_url}/api/xai/subgraphs").json()
             assert set(xai_state["latest_by_client"].keys()) == {"client1", "client2", "client3"}
 

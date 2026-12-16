@@ -11,7 +11,7 @@
     <header id="topbar" class="topbar"></header>
     <main class="content">
       <div class="ro-banner">
-        <strong>M10 XAI EVALUATION &amp; EDGE-VS-CLOUD LATENCY LAB (READ-ONLY)</strong> — Số liệu thực nghiệm đánh giá <code>Fidelity+</code>, <code>Fidelity-</code>, <code>Sparsity</code>, <code>HitRate</code> trên tập Test UNSW 4 lớp &amp; so sánh thời gian sinh giải thích tại <strong>Edge (1-thread CPU, 0ms mạng)</strong> so với <strong>Cloud Compute</strong> và <strong>Cloud End-to-End</strong>. Chạy <code>socctl benchmark-xai</code> để cập nhật.
+        <strong>M10 XAI EVALUATION &amp; EDGE-VS-CLOUD LATENCY LAB (READ-ONLY)</strong> — Số liệu thực nghiệm đánh giá <code>Fidelity+</code>, <code>Fidelity-</code>, <code>Sparsity</code>, <code>HitRate</code> trên tập Test UNSW 4 lớp &amp; so sánh thời gian sinh giải thích tại <strong>Edge (1-thread CPU, 0ms mạng)</strong> so với <strong>Cloud Compute</strong> và <strong>Cloud End-to-End</strong> (đo thực tế: Edge gửi đồ thị ẩn danh qua HTTP tới Server và bấm giờ toàn bộ vòng khứ hồi; chi phí mạng = E2E − Cloud Compute, không dùng công thức mô phỏng). Chạy <code>socctl benchmark-xai</code> để cập nhật.
       </div>
       <div class="page-header">
         <div>
@@ -95,7 +95,7 @@
           <g font-size="10" fill="#cbd5e1">
             <rect x="${padL}" y="8" width="10" height="10" fill="#f59e0b" rx="2"/><text x="${padL + 14}" y="17">Edge (1T, 0ms net)</text>
             <rect x="${padL + 135}" y="8" width="10" height="10" fill="#38bdf8" rx="2"/><text x="${padL + 149}" y="17">Cloud Compute</text>
-            <rect x="${padL + 255}" y="8" width="10" height="10" fill="#a78bfa" rx="2"/><text x="${padL + 269}" y="17">Cloud E2E (Net+Comp)</text>
+            <rect x="${padL + 255}" y="8" width="10" height="10" fill="#a78bfa" rx="2"/><text x="${padL + 269}" y="17">Cloud E2E (đo HTTP thực)</text>
           </g>
           ${bars}
         </svg>`;

@@ -114,6 +114,11 @@ class ServerState:
         )
 
         self._lock = threading.RLock()
+        # Cloud-side XAI benchmark worker (serves real Edge -> Cloud HTTP explain requests).
+        # torch.set_num_threads() is process-global, so cloud explain calls are serialized.
+        self._cloud_bench_lock = threading.Lock()
+        self._cloud_bench_model: Optional[Any] = None
+        self._cloud_bench_key: Optional[tuple] = None
         self._active_mode: str = "MODE_1_NORMAL_FL"
         self._retrain_in_progress: bool = False
         self._live_retrain_progress: Optional[Dict[str, Any]] = None
@@ -1071,12 +1076,57 @@ class ServerState:
 
     # --- M10 XAI Benchmark (Fidelity/Sparsity/HitRate + Edge vs Cloud Latency) ---
 
+    @staticmethod
+    def _cloud_threads() -> int:
+        return max(2, os.cpu_count() or 4)
+
+    def _get_cloud_bench_model(self):
+        """Load (and cache) the latest global model used by the Cloud-side XAI benchmark worker."""
+        latest_mv = self.get_latest_model_version()
+        key = (int(latest_mv.version), str(latest_mv.checkpoint_path))
+        if self._cloud_bench_model is None or self._cloud_bench_key != key:
+            model, _ = load_model_checkpoint(Path(latest_mv.checkpoint_path), device="cpu")
+            self._cloud_bench_model = model
+            self._cloud_bench_key = key
+        return self._cloud_bench_model
+
+    def cloud_explain_for_benchmark(
+        self,
+        graph_payload: Dict[str, Any],
+        method: str,
+        target_cls: Optional[int] = None,
+        gnn_epochs: int = 120,
+    ) -> Dict[str, Any]:
+        """Cloud half of the real Edge -> Cloud explanation round trip.
+
+        Called by `POST /api/benchmark/cloud-explain` when an Edge client uploads an anonymized
+        graph over the network. Deserialization + XAI compute (all CPU threads) are timed here;
+        the Edge times the full HTTP round trip, so network/transport cost = E2E - this value.
+        """
+        t_recv = time.perf_counter()
+        graph = deserialize_graph(SerializedGraph.model_validate(graph_payload))
+        with self._cloud_bench_lock:
+            model = self._get_cloud_bench_model()
+            _, compute_ms = benchmark_xai_with_threads(
+                model,
+                graph,
+                method,
+                self._cloud_threads(),
+                gnn_epochs,
+                target_cls=target_cls,
+            )
+        server_total_ms = (time.perf_counter() - t_recv) * 1000.0
+        return {
+            "method": method,
+            "cloud_compute_ms": round(float(compute_ms), 3),
+            "server_processing_ms": round(float(server_total_ms), 3),
+            "cloud_threads": self._cloud_threads(),
+        }
+
     async def run_xai_benchmark(
         self, samples: int = 12, edge_threads: int = 1, gnn_epochs: int = 120
     ) -> XAIBenchmarkSummary:
-        latest_mv = self.get_latest_model_version()
-        cloud_model, _ = load_model_checkpoint(Path(latest_mv.checkpoint_path), device="cpu")
-        cloud_threads = max(2, os.cpu_count() or 4)
+        cloud_threads = self._cloud_threads()
         batch_id = f"BENCH-{uuid.uuid4().hex[:8].upper()}"
 
         rows_out: List[XAIBenchmarkRow] = []
@@ -1085,14 +1135,14 @@ class ServerState:
             if not self.ws.is_edge_connected(cid):
                 continue
 
-            t_net_start = time.perf_counter()
+            # The Edge measures its own 1-thread latency, then uploads graphs to
+            # /api/benchmark/cloud-explain over the real network and times the round trip.
             edge_res = await self.ws.send_edge_command(
                 cid,
                 "benchmark_xai",
                 {"samples": samples, "edge_threads": edge_threads, "gnn_epochs": gnn_epochs},
-                timeout=120.0,
+                timeout=600.0,
             )
-            total_rpc_ms = (time.perf_counter() - t_net_start) * 1000.0
             domain = str(edge_res.get("domain", CLIENT_CONFIGS[cid]["domain"]))
 
             # Store representative per-domain XAI subgraphs so Cloud /xai page displays all 3 domains live!
@@ -1105,17 +1155,16 @@ class ServerState:
                     subgraph_dict=rep["subgraph"],
                 )
 
-            # Measure real Cloud Compute Latency (full multi-thread CPU) + simulated/measured LAN upload RTT
-            cloud_samples = edge_res.get("cloud_comparison_samples", [])
-            cloud_graphs = [
-                deserialize_graph(SerializedGraph.model_validate(item["graph"]))
-                for item in cloud_samples
-            ]
-            # Realistic IoT-to-Cloud serialization + WAN RTT component (derived from payload bytes + baseline 12ms RTT)
-            payload_bytes = len(json.dumps(cloud_samples).encode("utf-8"))
-            per_graph_bytes = payload_bytes / max(1, len(cloud_graphs))
-            # Simulated edge-to-cloud WAN RTT: 14ms baseline + transmission over 10 Mbps IoT uplink
-            net_overhead_ms = round(14.0 + (per_graph_bytes * 8.0 / 10_000_000.0) * 1000.0, 2)
+            # All three latency figures below are measured, none is derived from a formula:
+            # - edge_latency_ms: XAI on the Edge process (edge_threads CPU threads)
+            # - cloud_compute_ms: XAI on the Cloud process (all CPU threads), timed by the Cloud
+            # - cloud_e2e_ms: full Edge -> Cloud HTTP round trip (serialize, upload, compute, reply)
+            cloud_meas = edge_res.get("cloud_measurements") or {}
+            if not cloud_meas:
+                raise RuntimeError(
+                    f"{cid} could not measure the Edge -> Cloud round trip: "
+                    f"{edge_res.get('cloud_measurement_error', 'no measurements returned')}"
+                )
 
             summary_map = edge_res.get("summary", {})
             for method_name in (
@@ -1125,24 +1174,14 @@ class ServerState:
                 "Hybrid_Rollout",
             ):
                 m_stats = summary_map.get(method_name)
-                if not m_stats:
+                c_stats = cloud_meas.get(method_name)
+                if not m_stats or not c_stats:
                     continue
 
-                cloud_lats: List[float] = []
-                for g_c in cloud_graphs:
-                    _, c_lat = await asyncio.to_thread(
-                        benchmark_xai_with_threads,
-                        cloud_model,
-                        g_c,
-                        method_name,
-                        cloud_threads,
-                        gnn_epochs,
-                    )
-                    cloud_lats.append(c_lat)
-
                 edge_lat = float(m_stats["edge_latency_ms"])
-                cloud_comp = round(float(np.mean(cloud_lats)), 2) if cloud_lats else round(edge_lat * 0.55, 2)
-                cloud_e2e = round(cloud_comp + net_overhead_ms, 2)
+                cloud_comp = round(float(c_stats["cloud_compute_ms"]), 2)
+                cloud_e2e = round(float(c_stats["cloud_e2e_ms"]), 2)
+                net_overhead_ms = round(float(c_stats["network_overhead_ms"]), 2)
 
                 row = XAIBenchmarkRow(
                     client_id=cid,

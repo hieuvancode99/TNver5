@@ -1,12 +1,44 @@
 """Router 7: M10 XAI Fidelity/Sparsity/HitRate & Edge-vs-Cloud Latency Benchmark (/benchmark)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+import asyncio
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
 from sqlalchemy import desc, select
 
 from server.db_models import XAIBenchmarkRecord
 
 router = APIRouter(tags=["M10 XAI Benchmark"])
+
+
+class CloudExplainRequest(BaseModel):
+    graph: Dict[str, Any]  # anonymized SerializedGraph (no raw IPs)
+    method: str
+    target_cls: Optional[int] = None
+    gnn_epochs: int = 120
+
+
+@router.post("/api/benchmark/cloud-explain")
+async def cloud_explain(req: CloudExplainRequest, request: Request):
+    """Cloud side of the measured Edge -> Cloud explanation round trip.
+
+    The Edge uploads one anonymized graph over the real network; the Cloud deserializes it,
+    runs the requested XAI method on all CPU threads and returns its own compute time.
+    """
+    st = request.app.state.server_state
+    try:
+        return await asyncio.to_thread(
+            st.cloud_explain_for_benchmark,
+            req.graph,
+            req.method,
+            req.target_cls,
+            req.gnn_epochs,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/api/benchmark/results")

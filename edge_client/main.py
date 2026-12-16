@@ -9,7 +9,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import httpx
 import numpy as np
@@ -442,13 +442,15 @@ class EdgeClientRuntime:
                         "subgraph": anon_sub.model_dump(),
                     }
                 )
-                # Strictly anonymized numeric tensor (no raw IPs!) for Cloud compute-time comparison
-                ser = self.anonymizer.serialize_pruned_graph(
-                    g, original_edge_count=g.num_edges, add_dp_noise=False
-                )
-                serialized_for_cloud.append(
-                    {"class_id": true_cls, "category": cname, "graph": ser.model_dump()}
-                )
+
+            # Strictly anonymized numeric tensor (no raw IPs!) of the SAME graph, uploaded to the
+            # Cloud so Edge and Cloud latencies are averaged over identical inputs.
+            ser = self.anonymizer.serialize_pruned_graph(
+                g, original_edge_count=g.num_edges, add_dp_noise=False
+            )
+            serialized_for_cloud.append(
+                {"class_id": true_cls, "category": cname, "graph": ser.model_dump()}
+            )
 
         summary: Dict[str, Dict[str, float]] = {}
         for method_name, rows in results.items():
@@ -472,14 +474,95 @@ class EdgeClientRuntime:
                 "timestamp": utc_now_iso(),
             }
 
-        return {
+        result: Dict[str, Any] = {
             "client_id": self.client_id,
             "domain": self.domain,
             "edge_threads": edge_threads,
             "summary": summary,
             "representative_subgraphs": representative_subgraphs,
-            "cloud_comparison_samples": serialized_for_cloud,
         }
+        try:
+            result["cloud_measurements"] = self._measure_cloud_round_trips(
+                serialized_for_cloud, methods_order, gnn_epochs
+            )
+        except Exception as exc:
+            logger.warning("Edge -> Cloud round-trip measurement failed on %s: %s", self.client_id, exc)
+            result["cloud_measurements"] = {}
+            result["cloud_measurement_error"] = str(exc)
+        return result
+
+    def _measure_cloud_round_trips(
+        self,
+        cloud_samples: List[Dict[str, Any]],
+        methods: Tuple[str, ...],
+        gnn_epochs: int,
+    ) -> Dict[str, Dict[str, float]]:
+        """Measure the real Edge -> Cloud explanation round trip for every graph and method.
+
+        For each request the Edge times the full HTTP round trip (JSON serialization, upload over
+        the actual network to the Cloud server, Cloud deserialization + XAI compute, reply).
+        The Cloud reports its own compute time, so:
+            network_overhead_ms = cloud_e2e_ms - cloud_compute_ms
+        covers serialization + transport + HTTP stack, all measured rather than modeled.
+        Running the Edge on a different machine than the Cloud therefore yields real LAN/WAN cost.
+        """
+        url = f"{self.server_http_url}/api/benchmark/cloud-explain"
+        per_method: Dict[str, List[Dict[str, float]]] = {m: [] for m in methods}
+        if not cloud_samples:
+            return {}
+
+        with httpx.Client(timeout=300.0, trust_env=False) as client:
+            # Untimed warm-up: opens the keep-alive TCP connection and lets the Cloud load the
+            # current global model once, matching a long-running Edge with a persistent uplink.
+            warm = client.post(
+                url,
+                json={
+                    "graph": cloud_samples[0]["graph"],
+                    "method": "Edge_GradXInput",
+                    "target_cls": cloud_samples[0]["class_id"],
+                    "gnn_epochs": gnn_epochs,
+                },
+            )
+            warm.raise_for_status()
+
+            for item in cloud_samples:
+                for m_name in methods:
+                    body = {
+                        "graph": item["graph"],
+                        "method": m_name,
+                        "target_cls": item["class_id"],
+                        "gnn_epochs": gnn_epochs,
+                    }
+                    t0 = time.perf_counter()
+                    resp = client.post(url, json=body)
+                    e2e_ms = (time.perf_counter() - t0) * 1000.0
+                    resp.raise_for_status()
+                    data = resp.json()
+                    compute_ms = float(data["cloud_compute_ms"])
+                    per_method[m_name].append(
+                        {
+                            "e2e_ms": e2e_ms,
+                            "compute_ms": compute_ms,
+                            "server_ms": float(data.get("server_processing_ms", compute_ms)),
+                            "upload_bytes": float(len(resp.request.content)),
+                        }
+                    )
+
+        out: Dict[str, Dict[str, float]] = {}
+        for m_name, rows in per_method.items():
+            if not rows:
+                continue
+            out[m_name] = {
+                "samples": len(rows),
+                "cloud_compute_ms": round(float(np.mean([r["compute_ms"] for r in rows])), 3),
+                "cloud_e2e_ms": round(float(np.mean([r["e2e_ms"] for r in rows])), 3),
+                "network_overhead_ms": round(
+                    float(np.mean([max(0.0, r["e2e_ms"] - r["compute_ms"]) for r in rows])), 3
+                ),
+                "server_processing_ms": round(float(np.mean([r["server_ms"] for r in rows])), 3),
+                "upload_bytes": round(float(np.mean([r["upload_bytes"] for r in rows])), 1),
+            }
+        return out
 
     async def unblock_mitigations(self, target: Optional[str] = None) -> Dict[str, Any]:
         """Unblock one IP (raw or masked) or clear entire local Active Mitigation Blocklist."""
