@@ -1053,6 +1053,9 @@ class ServerState:
                     fedeval_results={},
                 )
             )
+            # fl_rounds.model_version has a real FK on PostgreSQL: the parent row must hit the DB first
+            # (no ORM relationship() exists to make the unit of work order these inserts).
+            s.flush()
             for rec in records:
                 s.add(
                     FLRoundRecordModel(

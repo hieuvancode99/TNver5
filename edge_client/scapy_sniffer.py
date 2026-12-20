@@ -59,6 +59,12 @@ class OptionalScapySniffer:
         self._per_ip_rsts: Dict[str, Deque[float]] = {}
         self._per_ip_acks: Dict[str, float] = {}
         self._last_emit_ts: float = 0.0
+        # Port-sweep tracker: pure SYNs per source to ANY destination port. A real
+        # `nmap -sS` touches each port once, so only one SYN ever hits this Gateway's
+        # port; the scan is visible only as many distinct ports probed by one source.
+        self._per_ip_port_syns: Dict[str, Deque[Tuple[float, int]]] = {}
+        self._sweep_emit_ts: Dict[str, float] = {}
+        self.sweep_min_ports: int = 5
 
         # Telemetry counters
         self.packets_inspected: int = 0
@@ -86,15 +92,37 @@ class OptionalScapySniffer:
                     raise ValueError(f"Network interface '{self.iface}' not found")
 
             started_evt = threading.Event()
-            bpf = f"tcp and dst port {self.gateway_port}"
+            # Own Gateway port (all flags, for flood / SYN-RST logic) + pure SYNs to any
+            # port (for multi-port Stealth SYN scan detection).
+            bpf = (
+                f"tcp and (dst port {self.gateway_port} or "
+                f"tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn)"
+            )
             kwargs = {
                 "filter": bpf,
                 "prn": self._on_scapy_packet,
                 "store": False,
                 "started_callback": started_evt.set,
             }
+            active_iface_names = []
             if self.iface:
                 kwargs["iface"] = self.iface
+                active_iface_names = [self.iface]
+            else:
+                # Auto-capture across all active non-loopback IPv4 adapters (e.g. Wi-Fi + VMnet8 + VMnet1)
+                # so attacks from VMware/Kali subnets are never missed when conf.iface points to Wi-Fi.
+                auto_ifaces = [
+                    iface_obj
+                    for iface_obj in conf.ifaces.values()
+                    if getattr(iface_obj, "ip", None)
+                    and str(iface_obj.ip) not in ("0.0.0.0", "127.0.0.1")
+                    and not str(iface_obj.ip).startswith("169.254.")
+                ]
+                if auto_ifaces:
+                    kwargs["iface"] = auto_ifaces
+                    active_iface_names = [
+                        str(getattr(i, "name", i)) for i in auto_ifaces
+                    ]
 
             sniffer = AsyncSniffer(**kwargs)
             sniffer.start()
@@ -109,11 +137,13 @@ class OptionalScapySniffer:
 
             self._sniffer = sniffer
             self.active = True
-            self.status_message = f"active (BPF: {bpf})"
+            iface_label = ", ".join(active_iface_names) if active_iface_names else "default"
+            self.status_message = f"active (BPF: {bpf} | ifaces: {iface_label})"
             logger.info(
-                "[%s] Optional Scapy L3/L4 Sniffer started on TCP port %d",
+                "[%s] Optional Scapy L3/L4 Sniffer started on TCP port %d (ifaces: %s)",
                 self.client_id,
                 self.gateway_port,
+                iface_label,
             )
             return True
         except Exception as exc:
@@ -175,6 +205,15 @@ class OptionalScapySniffer:
                 dq.popleft()
             if not dq:
                 self._per_ip_rsts.pop(ip_k, None)
+        for ip_k in list(self._per_ip_port_syns.keys()):
+            dq = self._per_ip_port_syns[ip_k]
+            while dq and dq[0][0] < cutoff:
+                dq.popleft()
+            if not dq:
+                self._per_ip_port_syns.pop(ip_k, None)
+        for ip_k in list(self._sweep_emit_ts.keys()):
+            if (now - self._sweep_emit_ts[ip_k]) > self.window_secs:
+                self._sweep_emit_ts.pop(ip_k, None)
         for ip_k in list(self._per_ip_acks.keys()):
             if (now - self._per_ip_acks[ip_k]) > self.window_secs:
                 self._per_ip_acks.pop(ip_k, None)
@@ -187,6 +226,36 @@ class OptionalScapySniffer:
             except Exception:
                 pass
 
+    def _recon_flow(self, src_ip: str) -> FlowRecord:
+        return FlowRecord(
+            saddr=src_ip,
+            daddr=self.gateway_ip,
+            proto="tcp",
+            stddev=0.002,
+            n_in_conn_src=72.0,
+            min_dur=0.005,
+            state_number=STATE_RECON_SCAN,
+            mean_dur=0.012,
+            n_in_conn_dst=82.0,
+            drate=12.0,
+            srate=78.0,
+            max_dur=0.02,
+            is_anomalous_hint=True,
+        )
+
+    def _check_port_sweep(self, src_ip: str, ts: float) -> bool:
+        """Multi-port Stealth SYN scan: one source SYNs >= sweep_min_ports distinct ports
+        (including this Gateway's port) inside the sliding window. Emits once per window."""
+        ports = {p for _, p in self._per_ip_port_syns.get(src_ip, ())}
+        if self.gateway_port not in ports or len(ports) < self.sweep_min_ports:
+            return False
+        if src_ip in self._sweep_emit_ts:
+            return True
+        self._sweep_emit_ts[src_ip] = ts
+        self._last_emit_ts = ts
+        self._emit_flow(self._recon_flow(src_ip))
+        return True
+
     def process_tcp_packet_meta(
         self,
         src_ip: str,
@@ -198,8 +267,6 @@ class OptionalScapySniffer:
 
         Returns the detected L3/L4 signature family ('DDoS' | 'DoS' | 'Reconnaissance' | None).
         """
-        if int(dst_port) != self.gateway_port:
-            return None
         if src_ip.startswith("10.0."):
             return None
 
@@ -207,10 +274,22 @@ class OptionalScapySniffer:
         is_pure_syn = bool((flags & TCP_SYN) and not (flags & TCP_ACK))
         is_ack = bool((flags & TCP_ACK) and not (flags & TCP_SYN))
         is_rst = bool(flags & TCP_RST)
+        own_port = int(dst_port) == self.gateway_port
+
+        if not own_port and not is_pure_syn:
+            return None
 
         with self._lock:
             self.packets_inspected += 1
             self._prune(ts)
+
+            if is_pure_syn:
+                self._per_ip_port_syns.setdefault(src_ip, deque(maxlen=4000)).append((ts, int(dst_port)))
+                if self._check_port_sweep(src_ip, ts):
+                    return "Reconnaissance"
+
+            if not own_port:
+                return None
 
             if is_ack:
                 self._per_ip_acks[src_ip] = ts

@@ -592,5 +592,32 @@ def reset_system(server: Optional[str] = typer.Option(None, "--server")):
     _hint("socctl distribute-data")
 
 
+@app.command("up")
+def start_all_services(
+    enable_scapy: bool = typer.Option(False, "--enable-scapy", help="Enable L3/L4 Scapy SYN monitor (requires Admin + Npcap)."),
+    skip_postgres: bool = typer.Option(False, "--skip-postgres", help="Skip starting Docker PostgreSQL."),
+    mitigation_mode: str = typer.Option("surgical", "--mitigation-mode", help="Mitigation mode: surgical or strict_ip_drop."),
+):
+    """Start PostgreSQL, Cloud Server, 3 Edge Clients, and auto-sync data in one command."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    project_root = Path(__file__).resolve().parent.parent
+    run_script = project_root / "scripts" / "run.ps1"
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if not shell:
+        console.print("[bold red]PowerShell (pwsh/powershell) not found on PATH.[/]")
+        raise typer.Exit(code=1)
+
+    cmd = [shell, "-ExecutionPolicy", "Bypass", "-File", str(run_script), "-MitigationMode", mitigation_mode]
+    if enable_scapy:
+        cmd.append("-EnableScapy")
+    if skip_postgres:
+        cmd.append("-SkipPostgres")
+
+    raise typer.Exit(code=subprocess.call(cmd, cwd=str(project_root)))
+
+
 if __name__ == "__main__":
     app()

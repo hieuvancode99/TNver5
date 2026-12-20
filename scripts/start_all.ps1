@@ -2,18 +2,56 @@
 .SYNOPSIS
     Starts the TNver5 Cloud Monitoring Server (:8000 / Flower gRPC :8080) and all 3 Edge Clients
     (client1 :8001/:9001, client2 :8002/:9002, client3 :8003/:9003).
+    Automatically ensures Windows Firewall allows inbound TCP/UDP 9001-9003 and enables Scapy L3/L4 sniffer.
 #>
 param(
     [string]$ServerHost = "127.0.0.1",
     [ValidateSet("surgical", "strict_ip_drop")]
     [string]$MitigationMode = "surgical",
     [switch]$StartPostgres,
-    [switch]$EnableScapy
+    [switch]$EnableScapy,
+    [switch]$DisableScapy,
+    [string]$ScapyIface = "",
+    [switch]$SkipFirewall
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
+
+# 0. Ensure Windows Firewall inbound rules exist for IoT Gateways (TCP/UDP 9001-9003)
+if (-not $SkipFirewall) {
+    $tcpRuleName = "TNver5 IoT Gateways TCP (9001-9003)"
+    $udpRuleName = "TNver5 IoT Gateways UDP (9001-9003)"
+    $null = netsh advfirewall firewall show rule name="$tcpRuleName" 2>$null
+    $hasTcp = ($LASTEXITCODE -eq 0)
+    $null = netsh advfirewall firewall show rule name="$udpRuleName" 2>$null
+    $hasUdp = ($LASTEXITCODE -eq 0)
+
+    if (-not ($hasTcp -and $hasUdp)) {
+        $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+            [Security.Principal.WindowsBuiltInRole]::Administrator
+        )
+        $fwCmd = @(
+            "if (-not (Get-NetFirewallRule -DisplayName '$tcpRuleName' -ErrorAction SilentlyContinue)) { New-NetFirewallRule -DisplayName '$tcpRuleName' -Direction Inbound -Protocol TCP -LocalPort 9001-9003 -Action Allow | Out-Null }",
+            "if (-not (Get-NetFirewallRule -DisplayName '$udpRuleName' -ErrorAction SilentlyContinue)) { New-NetFirewallRule -DisplayName '$udpRuleName' -Direction Inbound -Protocol UDP -LocalPort 9001-9003 -Action Allow | Out-Null }"
+        ) -join "; "
+
+        if ($isAdmin) {
+            Write-Host "[TNver5] Adding Windows Firewall allow rules for IoT Gateways (TCP/UDP 9001-9003)..." -ForegroundColor Yellow
+            Invoke-Expression $fwCmd
+            Write-Host "[TNver5] Firewall rules ready." -ForegroundColor Green
+        } else {
+            Write-Host "[TNver5] Requesting Administrator permission (UAC) once to open Windows Firewall TCP/UDP 9001-9003..." -ForegroundColor Yellow
+            try {
+                Start-Process pwsh -Verb RunAs -Wait -ArgumentList @("-NoProfile", "-Command", $fwCmd)
+                Write-Host "[TNver5] Firewall rules ready." -ForegroundColor Green
+            } catch {
+                Write-Warning "Could not add Windows Firewall rules automatically (UAC cancelled). Run as Administrator or open TCP/UDP 9001-9003 manually so Kali traffic can reach the Gateways."
+            }
+        }
+    }
+}
 
 if ($StartPostgres) {
     Write-Host "[TNver5] Starting PostgreSQL 16 container via Docker Compose..." -ForegroundColor Cyan
@@ -35,7 +73,12 @@ $Clients = @(
     @{ Id = "client3"; Domain = "smart_hospital"; Ui = 8003; Gw = 9003 }
 )
 
-$ScapyFlag = if ($EnableScapy) { " --enable-scapy" } else { "" }
+$UseScapy = -not $DisableScapy
+$ScapyFlag = if ($UseScapy) { " --enable-scapy" } else { "" }
+if ($UseScapy -and $ScapyIface) {
+    $ScapyFlag += " --scapy-iface `"$ScapyIface`""
+}
+
 foreach ($c in $Clients) {
     Write-Host "[TNver5] Launching $($c.Id) ($($c.Domain)) | UI :$($c.Ui) | Gateway :$($c.Gw)$ScapyFlag..." -ForegroundColor Cyan
     Start-Process pwsh -ArgumentList @(

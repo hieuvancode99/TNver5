@@ -20,6 +20,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from torch_geometric.data import Data
 
 from edge_client.defense_worker import DefenseWorker
 from edge_client.fl_worker import EdgeFlowerClient, FlowerClientWorker
@@ -367,6 +368,15 @@ class EdgeClientRuntime:
             "num_graphs": n_eval,
         }
 
+    @staticmethod
+    def _class_probability(model: torch.nn.Module, g: Data, cls_id: int) -> float:
+        """Softmax probability the model assigns to `cls_id` for a single graph."""
+        model.eval()
+        with torch.no_grad():
+            b_vec = torch.zeros(g.num_nodes, dtype=torch.long, device=g.x.device)
+            logits = model(g.x, g.edge_index, edge_attr=g.edge_attr, batch=b_vec)
+            return float(torch.softmax(logits, dim=-1)[0, cls_id].item())
+
     def run_edge_xai_benchmark(
         self, samples: int = 12, edge_threads: int = 1, gnn_epochs: int = 120
     ) -> Dict[str, Any]:
@@ -422,6 +432,7 @@ class EdgeClientRuntime:
             # Capture anonymized representative subgraph for each attack class (1 per class)
             if idx < 3:
                 rep_scores, rep_lat, rep_metrics = method_outputs["Edge_GradXInput"]
+                rep_conf = self._class_probability(snap.model, g, true_cls)
                 anon_sub = self.anonymizer.anonymize_subgraph_view(
                     g,
                     rep_scores,
@@ -429,7 +440,7 @@ class EdgeClientRuntime:
                     method="Edge_GradXInput",
                     latency_ms=rep_lat,
                     predicted_class=cname,
-                    confidence=0.99,
+                    confidence=rep_conf,
                     domain=self.domain,
                     include_local_masked_ip=False,
                     scaler_mean=self.flow_extractor.scaler_mean,
@@ -439,6 +450,7 @@ class EdgeClientRuntime:
                     {
                         "category": cname,
                         "class_id": true_cls,
+                        "confidence": round(rep_conf, 4),
                         "subgraph": anon_sub.model_dump(),
                     }
                 )
@@ -463,16 +475,9 @@ class EdgeClientRuntime:
                 "edge_latency_ms": round(float(np.mean([r["latency_ms"] for r in rows])), 2),
             }
 
-        # Update local latest XAI subgraph display too
-        if representative_subgraphs:
-            rep = representative_subgraphs[0]
-            self.defense_worker._latest_xai_subgraph = {
-                "predicted_class": rep["category"],
-                "confidence": 0.99,
-                "is_ood": False,
-                "subgraph": rep["subgraph"],
-                "timestamp": utc_now_iso(),
-            }
+        # Benchmark samples are stored UNSW test graphs, not live traffic: they must never appear in
+        # the live Edge XAI panel (which only shows DefenseWorker detections). The Cloud keeps them
+        # tagged source_kind="BENCHMARK" on its /xai page.
 
         result: Dict[str, Any] = {
             "client_id": self.client_id,
