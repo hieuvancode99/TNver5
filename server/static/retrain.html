@@ -10,13 +10,10 @@
   <div class="main-wrap">
     <header id="topbar" class="topbar"></header>
     <main class="content">
-      <div class="ro-banner" style="background:rgba(167,139,250,0.1);border-color:rgba(167,139,250,0.35);color:#e9d5ff">
-        <strong>MODEL RETRAINING &amp; TARGETED ROLLOUT STUDIO</strong> — Huấn luyện lại PyTorch <code>BotnetGAT</code> thật (<code>4 → 5 → K</code>) trên báo cáo sự cố thật nhận từ Edge Client, đồng bộ 100% với CLI <code>socctl</code> và PostgreSQL. Tuyệt đối không có nút giả lập tấn công.
-      </div>
       <div class="page-header">
         <div>
-          <h2>Trung tâm Gán nhãn, Huấn luyện lại Mô hình &amp; Tiêm phòng Client Khỏe mạnh</h2>
-          <p>Phối Subgraph tấn công ẩn danh với nền <code>server_base_replay.pt</code> · Kiểm định Pre-Release Validation Gate · Targeted Rollout chỉ cho Client HEALTHY</p>
+          <h2>Retrain &amp; Rollout Studio</h2>
+          <p>Gán nhãn · Gửi tham số xuống Client train lại (Flower FL) · Triển khai Model</p>
         </div>
       </div>
 
@@ -25,53 +22,66 @@
         <div style="display:flex;flex-direction:column;gap:16px">
           <div class="card">
             <div class="card-title">
-              <span>Bước 1: Chọn Sự cố Thật &amp; Gán nhãn (Global Schema Expansion)</span>
+              <span>1. Gán nhãn sự cố</span>
               <span class="badge purple" id="inc-status-badge">-</span>
             </div>
             <div class="form-row">
-              <label for="inc-select">Sự cố Chưa biết Đã tiếp nhận từ Edge</label>
+              <label for="inc-select">Sự cố</label>
               <select id="inc-select" class="form-control"></select>
             </div>
             <div id="inc-summary-box" style="font-size:12px;color:#cbd5e1;background:#080d1a;padding:10px;border-radius:8px;margin-bottom:12px;line-height:1.55">
-              Chưa có sự cố nào. Bắn tấn công chưa biết từ Kali Linux vào <code>client1 (:9001)</code> để ghi nhận sự cố thật.
+              Chưa có sự cố.
             </div>
             <div class="grid-2">
               <div class="form-row">
-                <label for="label-mode">Chế độ Gán nhãn</label>
+                <label for="label-mode">Chế độ</label>
                 <select id="label-mode" class="form-control">
-                  <option value="NEW_CLASS">Tạo lớp tấn công mới (K → K+1)</option>
-                  <option value="MERGE_VARIANT">Gộp biến thể vào lớp đã biết</option>
+                  <option value="NEW_CLASS">Thêm lớp mới (K → K+1)</option>
+                  <option value="MERGE_VARIANT">Gộp vào lớp cũ</option>
                 </select>
               </div>
               <div class="form-row">
-                <label for="label-name">Tên lớp tấn công (hoặc chọn lớp cũ)</label>
-                <input id="label-name" class="form-control" placeholder="vd: Slowloris, BruteForce, UDPFlood..." />
+                <label for="label-name">Tên lớp</label>
+                <input id="label-name" class="form-control" placeholder="Slowloris, BruteForce..." />
               </div>
             </div>
             <div class="form-row">
-              <label for="mit-family">Hồ sơ Surgical Mitigation áp dụng cho lớp này</label>
+              <label for="mit-family">Luật chặn (Mitigation)</label>
               <select id="mit-family" class="form-control">
-                <option value="slowloris">slowloris — Cắt socket nửa mở (0.25s header deadline)</option>
-                <option value="slow_post">slow_post — Thu hồi luồng POST body chậm</option>
-                <option value="bruteforce">bruteforce — Chặn 429 trên /iot/login</option>
-                <option value="udp_flood">udp_flood — Hủy gói UDP tại ingress trước Sensor Queue</option>
-                <option value="fuzzing">fuzzing — Chặn bão 404 endpoint fuzzing</option>
-                <option value="injection">injection — Chặn payload SQLi/CMDi/LFI (403 WAF)</option>
-                <option value="http_flood">http_flood — Token-bucket giới hạn lũ HTTP L7</option>
-                <option value="generic">generic — Chặn mặc định đa mục đích</option>
+                <option value="slowloris">slowloris — Cắt kết nối nửa mở</option>
+                <option value="slow_post">slow_post — Cắt POST chậm</option>
+                <option value="bruteforce">bruteforce — Chặn 429 /iot/login</option>
+                <option value="udp_flood">udp_flood — Hủy gói UDP tràn</option>
+                <option value="fuzzing">fuzzing — Chặn bão 404</option>
+                <option value="injection">injection — Chặn SQLi/CMDi (403)</option>
+                <option value="http_flood">http_flood — Giới hạn HTTP L7</option>
+                <option value="generic">generic — Chặn mặc định</option>
               </select>
             </div>
-            <button id="btn-label" class="btn btn-primary" type="button">1. Xác nhận Gán nhãn Sự cố</button>
+            <button id="btn-label" class="btn btn-primary" type="button">1. Lưu nhãn</button>
           </div>
 
           <div class="card">
             <div class="card-title">
-              <span>Bước 2: Cấu hình &amp; Huấn luyện lại PyTorch BotnetGAT tại Server</span>
+              <span>2. Huấn luyện lại (Client FL / Server)</span>
               <span class="badge cyan" id="retrain-running-badge">Sẵn sàng</span>
+            </div>
+            <div class="grid-2">
+              <div class="form-row">
+                <label for="inp-mode">Chế độ Train</label>
+                <select id="inp-mode" class="form-control">
+                  <option value="federated" selected>Federated Client (Flower FedAvg)</option>
+                  <option value="server">Server Retrain (tập trung)</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="inp-fl-rounds">FL Rounds</label>
+                <input id="inp-fl-rounds" type="number" min="2" max="15" value="5" class="form-control" />
+              </div>
             </div>
             <div class="grid-3">
               <div class="form-row">
-                <label for="inp-epochs">Số Epochs</label>
+                <label for="inp-epochs">Epochs</label>
                 <input id="inp-epochs" type="number" min="3" max="40" value="15" class="form-control" />
               </div>
               <div class="form-row">
@@ -79,31 +89,31 @@
                 <input id="inp-blr" type="number" step="0.0001" value="0.0003" class="form-control" />
               </div>
               <div class="form-row">
-                <label for="inp-hlr">Classifier Head LR</label>
+                <label for="inp-hlr">Head LR</label>
                 <input id="inp-hlr" type="number" step="0.0005" value="0.003" class="form-control" />
               </div>
             </div>
-            <button id="btn-retrain" class="btn btn-purple" type="button">2. Bắt đầu Train lại Model (PyTorch Server Retrain)</button>
+            <button id="btn-retrain" class="btn btn-purple" type="button">2. Bắt đầu Train</button>
             <div id="gate-banner" class="mt-16"></div>
           </div>
 
           <div class="card">
             <div class="card-title">
-              <span>Bước 3: Targeted Rollout (CHỈ Client Khỏe mạnh) &amp; Khôi phục Client bị nạn</span>
+              <span>3. Triển khai &amp; Khôi phục</span>
             </div>
             <div class="grid-2">
               <div class="form-row">
-                <label for="deploy-version">Phiên bản Model triển khai</label>
+                <label for="deploy-version">Model</label>
                 <select id="deploy-version" class="form-control"></select>
               </div>
               <div class="form-row">
-                <label for="recover-client">Client bị cô lập cần khôi phục</label>
+                <label for="recover-client">Client khôi phục</label>
                 <select id="recover-client" class="form-control"></select>
               </div>
             </div>
             <div class="flex-between">
-              <button id="btn-deploy" class="btn btn-green" type="button">3. Triển khai CHỈ Client HEALTHY (--only-healthy)</button>
-              <button id="btn-recover" class="btn btn-amber" type="button">4. Khôi phục Client bị nạn &amp; Đồng bộ Model</button>
+              <button id="btn-deploy" class="btn btn-green" type="button">3. Deploy HEALTHY</button>
+              <button id="btn-recover" class="btn btn-amber" type="button">4. Khôi phục Client</button>
             </div>
             <div id="deploy-output" class="mt-16"></div>
           </div>
@@ -113,29 +123,29 @@
         <div style="display:flex;flex-direction:column;gap:16px">
           <div class="card">
             <div class="card-title">
-              <span>Biểu đồ Hội tụ PyTorch Thời gian thực (Loss / Base 4-Cls Acc / New Class Acc)</span>
+              <span>Hội tụ huấn luyện</span>
               <span class="mono" id="chart-meta" style="color:#94a3b8">Chờ phiên train</span>
             </div>
             <div id="live-chart-wrap" class="svg-box" style="height:260px"></div>
             <div class="flex-between" style="margin-top:8px;font-size:11.5px;color:#94a3b8">
-              <span><strong style="color:#22c55e">━━</strong> Base 4-Class Acc (Gate ≥ 95%)</span>
-              <span><strong style="color:#38bdf8">━━</strong> New Attack Class Acc (Gate ≥ 90%)</span>
-              <span><strong style="color:#f59e0b">╌╌</strong> Training Loss</span>
+              <span><strong style="color:#22c55e">━━</strong> Base 4-Cls (≥95%)</span>
+              <span><strong style="color:#38bdf8">━━</strong> New Class (≥90%)</span>
+              <span><strong style="color:#f59e0b">╌╌</strong> Loss</span>
             </div>
           </div>
 
           <div class="card">
-            <div class="card-title"><span>Nhật ký Từng Epoch (Real-Time Stream)</span></div>
+            <div class="card-title"><span>Chi tiết Round / Epoch</span></div>
             <div style="max-height:220px;overflow-y:auto">
               <table>
-                <thead><tr><th>Epoch</th><th>Loss</th><th>Base 4-Cls Acc</th><th>New Class Acc</th><th>Overall Acc</th></tr></thead>
-                <tbody id="epoch-body"><tr><td colspan="5" class="empty-state">Chưa có epoch nào.</td></tr></tbody>
+                <thead><tr><th>Bước</th><th>Loss</th><th>Base 4-Cls</th><th>New Class</th><th>Overall</th></tr></thead>
+                <tbody id="epoch-body"><tr><td colspan="5" class="empty-state">Chưa có dữ liệu.</td></tr></tbody>
               </table>
             </div>
           </div>
 
           <div class="card">
-            <div class="card-title"><span>Lịch sử các Phiên Huấn luyện lại (PostgreSQL <code>retrain_runs</code>)</span></div>
+            <div class="card-title"><span>Lịch sử Retrain</span></div>
             <table>
               <thead><tr><th>Run</th><th>Sự cố</th><th>Model</th><th>Base 4-Cls</th><th>New Cls</th><th>Gate</th><th>SHA-256</th></tr></thead>
               <tbody id="history-body"></tbody>
@@ -156,7 +166,7 @@
     function renderConvergenceSVG(epochs) {
       const wrap = document.getElementById("live-chart-wrap");
       if (!epochs || epochs.length === 0) {
-        wrap.innerHTML = `<div class="empty-state" style="padding-top:95px">Nhấn "Bắt đầu Train lại Model" (hoặc chạy <code>socctl retrain</code>) để xem đường cong hội tụ PyTorch theo từng epoch.</div>`;
+        wrap.innerHTML = `<div class="empty-state" style="padding-top:95px">Chờ phiên huấn luyện.</div>`;
         return;
       }
       const W = 620, H = 250, padL = 44, padR = 44, padT = 18, padB = 30;
@@ -218,7 +228,7 @@
       const badge = document.getElementById("inc-status-badge");
       if (!inc) {
         badge.textContent = "Trống";
-        box.innerHTML = `Chưa có sự cố chưa biết nào. Hãy bắn tấn công từ Kali Linux vào <code>client1 (:9001)</code>.`;
+        box.innerHTML = `Chưa có sự cố.`;
         return;
       }
       badge.textContent = inc.status;
@@ -360,6 +370,8 @@
       document.getElementById("btn-retrain").disabled = true;
       document.getElementById("retrain-running-badge").textContent = "Đang huấn luyện PyTorch...";
       const body = {
+        retrain_mode: document.getElementById("inp-mode").value || "federated",
+        fl_rounds: Number(document.getElementById("inp-fl-rounds").value || 5),
         epochs: Number(document.getElementById("inp-epochs").value || 15),
         backbone_lr: Number(document.getElementById("inp-blr").value || 0.0003),
         head_lr: Number(document.getElementById("inp-hlr").value || 0.003),
@@ -381,7 +393,7 @@
     document.getElementById("btn-deploy").addEventListener("click", async () => {
       const ver = Number(document.getElementById("deploy-version").value || 1);
       const outEl = document.getElementById("deploy-output");
-      outEl.innerHTML = `<div style="color:#38bdf8;font-size:12px">Đang đẩy Model v${ver} chỉ xuống các Client HEALTHY + chạy Federated Evaluation...</div>`;
+      outEl.innerHTML = `<div style="color:#38bdf8;font-size:12px">Đang triển khai Model v${ver} xuống Client HEALTHY...</div>`;
       const res = await fetch("/api/retrain/deploy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

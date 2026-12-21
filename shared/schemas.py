@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -237,6 +237,8 @@ class RetrainRequest(BaseModel):
     epochs: int = Field(default=15, ge=3, le=60)
     backbone_lr: float = Field(default=3e-4, gt=0.0, le=0.05)
     head_lr: float = Field(default=3e-3, gt=0.0, le=0.1)
+    retrain_mode: Literal["federated", "server"] = "federated"
+    fl_rounds: int = Field(default=5, ge=1, le=20)
 
 
 class RetrainEpochMetric(BaseModel):
@@ -263,6 +265,9 @@ class RetrainResult(BaseModel):
     checkpoint_path: Optional[str] = None
     checkpoint_sha256: Optional[str] = None
     merged_incident_ids: List[str] = Field(default_factory=list)
+    retrain_mode: str = "federated"
+    participating_clients: List[str] = Field(default_factory=list)
+    fl_rounds_run: int = 0
     epoch_history: List[RetrainEpochMetric] = Field(default_factory=list)
 
 

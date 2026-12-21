@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import random
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -13,11 +14,13 @@ import numpy as np
 import torch
 import torch.nn as nn
 from sklearn.metrics import accuracy_score, f1_score
+from torch_geometric.loader import DataLoader
 
 from edge_client.health_monitor import EdgeHealthMonitor
 from edge_client.model_store import ThreadSafeModelStore
 from edge_client.replay_buffer import LocalGraphStore
-from shared.config import BASE_CLASS_NAMES
+from shared.config import BASE_CLASS_NAMES, SEED
+from shared.fcil_utils import build_stitched_class_graphs, strip_to_core_data
 from shared.gat_model import BotnetGAT
 
 logger = logging.getLogger("tnver5.fl_worker")
@@ -41,6 +44,10 @@ class EdgeFlowerClient(fl.client.NumPyClient):
         self.graph_store = graph_store
         self.health_monitor = health_monitor
         self.on_model_updated = on_model_updated
+        # Cached Round-1 pre-expansion teacher & weight anchor for Federated FCIL LwF
+        self._fcil_anchor_key: Optional[Tuple[int, int]] = None
+        self._fcil_teacher: Optional[BotnetGAT] = None
+        self._fcil_anchor_state: Optional[Dict[str, torch.Tensor]] = None
 
     def get_properties(self, config: Dict[str, Any]) -> Dict[str, Any]:
         snap = self.model_store.get_snapshot()
@@ -60,7 +67,11 @@ class EdgeFlowerClient(fl.client.NumPyClient):
     def fit(
         self, parameters: List[np.ndarray], config: Dict[str, Any]
     ) -> Tuple[List[np.ndarray], int, Dict[str, Any]]:
-        """Mode 1 Normal FL: ONLY permitted when client is HEALTHY (0 bytes raw traffic exported)."""
+        """Mode 1 Normal FL (HEALTHY only) & Mode 2 Federated FCIL Retraining (Client-side LwF + Replay)."""
+        mode = str(config.get("mode", "fedavg"))
+        if mode == "fcil_retrain":
+            return self._fit_fcil_retrain(parameters, config)
+
         if not self.health_monitor.is_healthy():
             raise RuntimeError(
                 f"Client {self.client_id} is {self.health_monitor.status.value}; "
@@ -111,6 +122,227 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                 "domain": self.domain,
                 "train_loss": round(float(total_loss), 4),
                 "model_version": version,
+            },
+        )
+
+    def _fit_fcil_retrain(
+        self, parameters: List[np.ndarray], config: Dict[str, Any]
+    ) -> Tuple[List[np.ndarray], int, Dict[str, Any]]:
+        """Mode 2 Pure Federated FCIL: Server sends expanded weights + assigned label; each client
+        retrains strictly on its own local data (victim includes its local labeled OOD graphs;
+        healthy peers preserve base 4-class knowledge with unseen-class logit masking + LwF).
+        """
+        victim_ids = set(json.loads(config.get("victim_client_ids_json", "[]")))
+        if not self.health_monitor.is_healthy() and self.client_id not in victim_ids:
+            raise RuntimeError(
+                f"Client {self.client_id} is {self.health_monitor.status.value} and not authorized for FCIL retrain."
+            )
+        if not self.graph_store.has_data():
+            raise RuntimeError(
+                f"Client {self.client_id} has no provisioned local graphs. Run `socctl distribute-data`."
+            )
+
+        device = self.model_store.device
+        class_names = json.loads(config["class_names_json"])
+        num_classes = len(class_names)
+        version = int(config.get("version", self.model_store.version + 1))
+        target_cls_id = int(config["target_cls_id"])
+        old_num_classes = int(config.get("old_num_classes", len(BASE_CLASS_NAMES)))
+        local_epochs = max(1, int(config.get("local_epochs", 3)))
+        backbone_lr = float(config.get("backbone_lr", 3e-4))
+        head_lr = float(config.get("head_lr", 3e-3))
+        server_round = int(config.get("server_round", 1))
+        total_rounds = max(1, int(config.get("total_rounds", 5)))
+        seed_val = int(config.get("seed", SEED)) + version * 31 + server_round * 13
+
+        torch.manual_seed(seed_val)
+        rng = np.random.default_rng(seed_val)
+
+        # Work on an isolated local copy (never interrupts live DefenseWorker inference!)
+        train_model = BotnetGAT(num_classes=num_classes).to(device)
+        train_model.set_numpy_weights(parameters)
+
+        # Cache Round-1 pre-expansion teacher & anchor so all FL rounds distill from clean v(t)
+        anchor_key = (version, target_cls_id)
+        if server_round == 1 or self._fcil_anchor_key != anchor_key or self._fcil_teacher is None:
+            teacher = copy.deepcopy(train_model).to(device)
+            teacher.eval()
+            for p in teacher.parameters():
+                p.requires_grad_(False)
+            self._fcil_teacher = teacher
+            self._fcil_anchor_state = {k: v.detach().clone() for k, v in train_model.state_dict().items()}
+            self._fcil_anchor_key = anchor_key
+
+        teacher_model = self._fcil_teacher
+        anchor_state = self._fcil_anchor_state or {}
+
+        # Assemble strictly local class-balanced base dataset for this domain (prevents Normal 110-vs-70 skew)
+        raw_base_local = [strip_to_core_data(g) for g in self.graph_store.train_graphs]
+        by_cls: Dict[int, List] = {}
+        for g in raw_base_local:
+            by_cls.setdefault(int(g.y.item()), []).append(g)
+        min_base = min((len(v) for v in by_cls.values()), default=0)
+        base_local = []
+        for cls_k in sorted(by_cls.keys()):
+            pool = list(by_cls[cls_k])
+            random.Random(seed_val + cls_k).shuffle(pool)
+            base_local.extend(pool[:min_base] if min_base > 0 else pool)
+
+        prior_local = self.graph_store.load_fcil_replay_graphs(
+            exclude_class_id=target_cls_id,
+            max_class_id=num_classes,
+        )
+
+        new_local_graphs = []
+        has_new_class = False
+        if self.client_id in victim_ids:
+            pending_ood = self.graph_store.load_pending_ood_graphs()
+            normal_bg = [g for g in base_local if int(g.y.item()) == 0]
+            if pending_ood and normal_bg:
+                new_local_graphs = build_stitched_class_graphs(
+                    raw_subgraphs=pending_ood,
+                    normal_bg_pool=normal_bg,
+                    label_id=target_cls_id,
+                    rng=rng,
+                    n_stitched=56,
+                    n_direct=12,
+                    noise_std=0.07,
+                )
+                has_new_class = True
+                if server_round == 1:
+                    self.graph_store.save_fcil_class_replay(target_cls_id, new_local_graphs[:40])
+            else:
+                logger.warning(
+                    "[%s] Victim client has no local pending_ood_graphs.pt for target_cls=%d",
+                    self.client_id,
+                    target_cls_id,
+                )
+
+        train_dataset = list(base_local) + list(prior_local) + list(new_local_graphs)
+        random.Random(seed_val).shuffle(train_dataset)
+        seen_classes = sorted({int(g.y.item()) for g in train_dataset})
+        unseen_classes = [c for c in range(num_classes) if c not in seen_classes]
+
+        loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
+
+        # Round-aware cosine LR decay + FedProx/LwF anti-drift rules (AGENTS.md §4):
+        # shared projection (classifier.0/1) lower than classifier.4; peers stay active enough
+        # to preserve/refine all 4 base classes and calibrate negative boundaries for unseen rows.
+        cos_decay = 0.25 + 0.75 * 0.5 * (
+            1.0 + float(np.cos(np.pi * float(server_round - 1) / float(max(1, total_rounds))))
+        )
+        lr_scale = (1.0 if has_new_class else 0.70) * cos_decay
+        shared_proj_params = [
+            p
+            for n, p in train_model.named_parameters()
+            if n.startswith("classifier.") and not n.startswith("classifier.4.")
+        ]
+        out_head_params = [
+            p for n, p in train_model.named_parameters() if n.startswith("classifier.4.")
+        ]
+        optimizer = torch.optim.AdamW(
+            [
+                {"params": list(train_model.backbone_parameters()), "lr": backbone_lr * 0.12 * lr_scale},
+                {"params": shared_proj_params, "lr": head_lr * 0.20 * lr_scale},
+                {"params": out_head_params, "lr": head_lr * lr_scale},
+            ],
+            weight_decay=1e-4,
+        )
+        criterion = nn.CrossEntropyLoss()
+        kd_temp = 2.0
+
+        # Peers compute CE strictly over their seen classes (so they never indiscriminately crush
+        # unseen FCIL rows), PLUS on Rounds >= 2 a Margin-Based False-Positive Suppression loss
+        # relu(logit_unseen - logit_true + margin) that ONLY activates on peer base graphs that
+        # dangerously fire on an unseen FCIL class!
+        freeze_unseen = bool(unseen_classes) and (server_round == 1)
+
+        total_loss = 0.0
+        total_samples = 0
+        train_model.train()
+        for _ in range(local_epochs):
+            epoch_loss = 0.0
+            n_graphs = 0
+            for batch in loader:
+                batch = batch.to(device)
+                optimizer.zero_grad()
+                out = train_model(batch.x, batch.edge_index, batch.edge_attr, batch.batch)
+
+                if unseen_classes:
+                    out_ce = out.clone()
+                    out_ce[:, unseen_classes] = -1e4
+                    ce_loss = criterion(out_ce, batch.y)
+                else:
+                    ce_loss = criterion(out, batch.y)
+
+                # True-False-Positive-Only Peer Margin Loss (Rounds >= 2):
+                # Activates ONLY when unseen_logit > true_logit (actual misclassification on peer).
+                if unseen_classes and not freeze_unseen:
+                    true_logits = out.gather(1, batch.y.view(-1, 1))
+                    unseen_logits = out[:, unseen_classes]
+                    fp_margin_loss = torch.relu(unseen_logits - true_logits).mean()
+                else:
+                    fp_margin_loss = torch.tensor(0.0, device=device)
+
+                # LwF Knowledge Distillation on pre-existing classes (< old_num_classes)
+                with torch.no_grad():
+                    teacher_logits = teacher_model(
+                        batch.x, batch.edge_index, batch.edge_attr, batch.batch
+                    )
+                old_mask = batch.y < old_num_classes
+                if old_mask.any():
+                    student_log_p = torch.log_softmax(out[old_mask, :old_num_classes] / kd_temp, dim=-1)
+                    teacher_p = torch.softmax(teacher_logits[old_mask, :old_num_classes] / kd_temp, dim=-1)
+                    kd_loss = nn.functional.kl_div(student_log_p, teacher_p, reduction="batchmean") * (
+                        kd_temp ** 2
+                    )
+                else:
+                    kd_loss = torch.tensor(0.0, device=device)
+
+                # FedProx weight anchor protecting backbone, shared projection & old class head rows
+                # + mild L2 norm control on the new class row (prevents logit magnitude bias in FCIL)
+                reg_loss = torch.tensor(0.0, device=device)
+                for pname, param in train_model.named_parameters():
+                    if pname in ("classifier.4.weight", "classifier.4.bias") and pname in anchor_state:
+                        reg_loss = reg_loss + 4.0 * (
+                            (param[:old_num_classes] - anchor_state[pname][:old_num_classes]) ** 2
+                        ).mean()
+                        if target_cls_id < param.shape[0]:
+                            reg_loss = reg_loss + 0.05 * (param[target_cls_id] ** 2).mean()
+                    elif pname.startswith("classifier.") and pname in anchor_state and param.shape == anchor_state[pname].shape:
+                        reg_loss = reg_loss + 2.0 * ((param - anchor_state[pname]) ** 2).mean()
+                    elif pname in anchor_state and param.shape == anchor_state[pname].shape:
+                        reg_loss = reg_loss + 1.2 * ((param - anchor_state[pname]) ** 2).mean()
+
+                loss = ce_loss + 0.35 * fp_margin_loss + 2.0 * kd_loss + 0.5 * reg_loss
+                loss.backward()
+
+                if freeze_unseen:
+                    if train_model.classifier[4].weight.grad is not None:
+                        train_model.classifier[4].weight.grad[unseen_classes] = 0.0
+                    if train_model.classifier[4].bias.grad is not None:
+                        train_model.classifier[4].bias.grad[unseen_classes] = 0.0
+
+                torch.nn.utils.clip_grad_norm_(train_model.parameters(), max_norm=3.0)
+                optimizer.step()
+                epoch_loss += float(ce_loss.item()) * batch.num_graphs
+                n_graphs += batch.num_graphs
+
+            total_loss = epoch_loss / max(1, n_graphs)
+            total_samples = n_graphs
+
+        updated_weights = train_model.get_numpy_weights()
+        return (
+            updated_weights,
+            int(total_samples),
+            {
+                "client_id": self.client_id,
+                "domain": self.domain,
+                "train_loss": round(float(total_loss), 4),
+                "model_version": version,
+                "has_new_class": bool(has_new_class),
+                "seen_classes_json": json.dumps(seen_classes),
+                "new_class_samples": int(len(new_local_graphs)),
             },
         )
 

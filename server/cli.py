@@ -376,22 +376,37 @@ def label_incident(
 @app.command("retrain")
 def retrain_incident(
     inc_id: str = typer.Argument("latest", help="Incident ID to retrain for"),
-    epochs: int = typer.Option(15, "--epochs", help="Server PyTorch retraining epochs"),
+    epochs: int = typer.Option(15, "--epochs", help="Total local/server epochs"),
+    fl_rounds: int = typer.Option(5, "--fl-rounds", help="Flower FL rounds (when --mode federated)"),
+    mode: str = typer.Option("federated", "--mode", help="Retrain mode: 'federated' (clients via Flower) or 'server'"),
     backbone_lr: float = typer.Option(3e-4, "--backbone-lr"),
     head_lr: float = typer.Option(3e-3, "--head-lr"),
     server: Optional[str] = typer.Option(None, "--server"),
 ):
-    """Run real Server-side PyTorch BotnetGAT retraining with live epoch streaming & Validation Gate."""
+    """Retrain BotnetGAT for a labeled incident (default: Federated Client Retrain via Flower FedAvg)."""
     url = f"{_server_url(server)}/api/cli/incidents/{inc_id}/retrain-stream"
-    console.print(Panel(f"[bold]Starting Server PyTorch Retraining for {inc_id} ({epochs} epochs)...[/]", style="cyan"))
+    mode_norm = "server" if mode.strip().lower() == "server" else "federated"
+    title_txt = (
+        f"Starting Federated Client FCIL Retraining for {inc_id} ({fl_rounds} FL rounds, ~{epochs} local epochs)..."
+        if mode_norm == "federated"
+        else f"Starting Server PyTorch Retraining for {inc_id} ({epochs} epochs)..."
+    )
+    console.print(Panel(f"[bold]{title_txt}[/]", style="cyan"))
 
     final_res = None
+    step_lbl = "Round" if mode_norm == "federated" else "Epoch"
     try:
         with httpx.Client(timeout=240.0, trust_env=False) as client:
             with client.stream(
                 "POST",
                 url,
-                json={"epochs": epochs, "backbone_lr": backbone_lr, "head_lr": head_lr},
+                json={
+                    "epochs": epochs,
+                    "fl_rounds": fl_rounds,
+                    "retrain_mode": mode_norm,
+                    "backbone_lr": backbone_lr,
+                    "head_lr": head_lr,
+                },
             ) as resp:
                 if resp.status_code >= 400:
                     console.print(f"[bold red]Retrain failed ({resp.status_code}):[/] {resp.read().decode()}")
@@ -403,7 +418,7 @@ def retrain_incident(
                     if msg["event"] == "epoch":
                         d = msg["data"]
                         console.print(
-                            f"  Epoch [bold]{d['epoch']:02d}/{d['total_epochs']:02d}[/] | "
+                            f"  {step_lbl} [bold]{d['epoch']:02d}/{d['total_epochs']:02d}[/] | "
                             f"Loss: [yellow]{d['loss']:.4f}[/] | "
                             f"Base 4-Cls Acc: [green]{d['base_4cls_acc']:.2f}%[/] | "
                             f"New Class Acc: [cyan]{d['new_cls_acc']:.2f}%[/] | "
@@ -427,10 +442,16 @@ def retrain_incident(
             if len(merged) > 1
             else ""
         )
+        participants = final_res.get("participating_clients") or []
+        part_line = (
+            f"\nMode: [bold]{final_res.get('retrain_mode', mode_norm)}[/] | Clients: [green]{', '.join(participants)}[/]"
+            if participants
+            else ""
+        )
         console.print(
             Panel(
                 f"Validation Gate: [bold {style}]{final_res['gate_details']}[/]\n"
-                f"Model Version: [bold]v{final_res['target_version']}[/] | Schema: {final_res['class_names']}{merged_line}\n"
+                f"Model Version: [bold]v{final_res['target_version']}[/] | Schema: {final_res['class_names']}{part_line}{merged_line}\n"
                 f"Checkpoint: [cyan]{final_res.get('checkpoint_path', '-')}[/]\n"
                 f"SHA-256: [dim]{final_res.get('checkpoint_sha256', '-')}[/]",
                 title="Pre-Release Validation Gate",

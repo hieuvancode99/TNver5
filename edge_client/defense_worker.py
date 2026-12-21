@@ -15,7 +15,8 @@ from torch_geometric.data import Data
 from edge_client.health_monitor import EdgeHealthMonitor
 from edge_client.iot_gateway import IoTGateway
 from edge_client.model_store import ThreadSafeModelStore
-from shared.anonymizer import SubgraphAnonymizer
+from edge_client.replay_buffer import LocalGraphStore
+from shared.anonymizer import SubgraphAnonymizer, deserialize_graph
 from shared.flow_extractor import LiveFlowGraphExtractor
 from shared.schemas import (
     AlertTelemetryEvent,
@@ -51,6 +52,7 @@ class DefenseWorker:
         health_monitor: EdgeHealthMonitor,
         flow_extractor: LiveFlowGraphExtractor,
         anonymizer: SubgraphAnonymizer,
+        graph_store: Optional[LocalGraphStore] = None,
         on_local_event: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> None:
         self.client_id = client_id
@@ -61,6 +63,7 @@ class DefenseWorker:
         self.health_monitor = health_monitor
         self.flow_extractor = flow_extractor
         self.anonymizer = anonymizer
+        self.graph_store = graph_store
         self.on_local_event = on_local_event
 
         self._stop_event = threading.Event()
@@ -373,6 +376,14 @@ class DefenseWorker:
                 self.anonymizer.serialize_pruned_graph(
                     pruned_extra, original_edge_count=g_src.num_edges, add_dp_noise=True
                 )
+            )
+
+        # Persist local OOD subgraphs strictly on Edge so this client can participate in
+        # Federated Client Retraining (Flower FCIL) once Server reviews & assigns the label.
+        if self.graph_store is not None and serialized_list:
+            local_ood_graphs = [deserialize_graph(sg) for sg in serialized_list[:10]]
+            self.graph_store.save_pending_ood_graphs(
+                local_ood_graphs, trigger_type=trigger_type.value
             )
 
         privacy_audit = self.anonymizer.build_privacy_audit(

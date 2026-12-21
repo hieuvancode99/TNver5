@@ -146,6 +146,7 @@ class EdgeClientRuntime:
             health_monitor=self.health_monitor,
             flow_extractor=self.flow_extractor,
             anonymizer=self.anonymizer,
+            graph_store=self.graph_store,
             on_local_event=self._broadcast_from_thread,
         )
 
@@ -403,7 +404,8 @@ class EdgeClientRuntime:
             "Hybrid_Rollout",
         )
         results: Dict[str, List[Dict[str, float]]] = {m: [] for m in methods_order}
-        representative_subgraphs: List[Dict[str, Any]] = []
+        best_by_cls: Dict[int, Tuple[float, Dict[str, Any]]] = {}
+        cls_order: List[int] = []
         serialized_for_cloud: List[Dict[str, Any]] = []
 
         for idx, (true_cls, cname, g) in enumerate(selected):
@@ -429,9 +431,14 @@ class EdgeClientRuntime:
                 )
                 method_outputs[m_name] = (scores, lat_ms, m_metrics)
 
-            # Capture anonymized representative subgraph for each attack class (1 per class)
-            if idx < 3:
-                rep_scores, rep_lat, rep_metrics = method_outputs["Edge_GradXInput"]
+            # Capture the highest-fidelity anonymized representative subgraph for EACH attack class (1 per class)
+            rep_scores, rep_lat, rep_metrics = method_outputs["Edge_GradXInput"]
+            rep_quality = float(rep_metrics["fidelity_plus"] or 0.0) - abs(
+                float(rep_metrics["fidelity_minus"] or 0.0)
+            )
+            if true_cls not in best_by_cls:
+                cls_order.append(true_cls)
+            if true_cls not in best_by_cls or rep_quality > best_by_cls[true_cls][0]:
                 rep_conf = self._class_probability(snap.model, g, true_cls)
                 anon_sub = self.anonymizer.anonymize_subgraph_view(
                     g,
@@ -446,13 +453,14 @@ class EdgeClientRuntime:
                     scaler_mean=self.flow_extractor.scaler_mean,
                     scaler_scale=self.flow_extractor.scaler_scale,
                 )
-                representative_subgraphs.append(
+                best_by_cls[true_cls] = (
+                    rep_quality,
                     {
                         "category": cname,
                         "class_id": true_cls,
                         "confidence": round(rep_conf, 4),
                         "subgraph": anon_sub.model_dump(),
-                    }
+                    },
                 )
 
             # Strictly anonymized numeric tensor (no raw IPs!) of the SAME graph, uploaded to the
@@ -463,6 +471,10 @@ class EdgeClientRuntime:
             serialized_for_cloud.append(
                 {"class_id": true_cls, "category": cname, "graph": ser.model_dump()}
             )
+
+        representative_subgraphs: List[Dict[str, Any]] = [
+            best_by_cls[c][1] for c in cls_order
+        ]
 
         summary: Dict[str, Dict[str, float]] = {}
         for method_name, rows in results.items():
@@ -606,6 +618,7 @@ class EdgeClientRuntime:
         self.gateway.reset_service_health(keep_mitigations=False)
         self.flow_extractor.clear()
         self.defense_worker.clear_ood_buffer()
+        self.graph_store.clear_fcil_stores()
         self.health_monitor.set_status(ClientStatus.HEALTHY)
         if self.base_model_path.exists():
             self.model_store.load_from_checkpoint(self.base_model_path)

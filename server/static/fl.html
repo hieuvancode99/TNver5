@@ -10,30 +10,27 @@
   <div class="main-wrap">
     <header id="topbar" class="topbar"></header>
     <main class="content">
-      <div class="ro-banner">
-        <strong>FEDERATED LEARNING &amp; MODEL LINEAGE (READ-ONLY)</strong> — Giám sát cổng Flower gRPC (<code>:8080</code>), lịch sử vòng <code>FedAvg</code> (<code>socctl fl-round</code>) và phả hệ phiên bản mô hình <code>v1 → v2 → v3</code> kèm kết quả <strong>Federated Evaluation</strong> cục bộ (0 byte dữ liệu rời Edge).
-      </div>
       <div class="page-header">
         <div>
-          <h2>Học Liên kết (Flower FedAvg) &amp; Phả hệ Phiên bản Mô hình</h2>
-          <p>Theo dõi tiến hóa Global Schema và độ chính xác đánh giá phân tán trên 3 miền IoT</p>
+          <h2>Flower FL &amp; Phiên bản Model</h2>
+          <p>FedAvg (:8080) · Lịch sử phiên bản &amp; FedEval cục bộ</p>
         </div>
       </div>
 
       <section class="grid-3" id="fl-kpis"></section>
 
       <section class="card mt-16">
-        <div class="card-title"><span>Phả hệ Phiên bản Mô hình (PostgreSQL <code>model_versions</code>)</span></div>
+        <div class="card-title"><span>Phiên bản Model</span></div>
         <table>
-          <thead><tr><th>Version</th><th>Nguồn sinh</th><th>Global Class Schema</th><th>SHA-256</th><th>Federated Evaluation (Client Khỏe mạnh)</th></tr></thead>
+          <thead><tr><th>Version</th><th>Nguồn</th><th>Class Schema</th><th>SHA-256</th><th>FedEval cục bộ</th></tr></thead>
           <tbody id="models-body"></tbody>
         </table>
       </section>
 
       <section class="card mt-16">
-        <div class="card-title"><span>Lịch sử các Vòng Flower FedAvg (Chế độ 1 — PostgreSQL <code>fl_rounds</code>)</span></div>
+        <div class="card-title"><span>Lịch sử vòng FedAvg</span></div>
         <table>
-          <thead><tr><th>Round</th><th>Target Model</th><th>Clients Tham gia (HEALTHY)</th><th>Bỏ qua (ISOLATED)</th><th>Avg Loss</th><th>FedEval Acc</th><th>Macro F1</th></tr></thead>
+          <thead><tr><th>Round</th><th>Model</th><th>Tham gia</th><th>Bỏ qua</th><th>Avg Loss</th><th>Acc</th><th>Macro F1</th></tr></thead>
           <tbody id="fl-rounds-body"></tbody>
         </table>
       </section>
@@ -70,7 +67,7 @@
 
       const rounds = d.fl_rounds || [];
       document.getElementById("fl-rounds-body").innerHTML = rounds.length === 0
-        ? `<tr><td colspan="7" class="empty-state">Chưa chạy vòng FedAvg nào. Chạy <code>socctl fl-round --rounds 2</code> để thực thi Chế độ 1.</td></tr>`
+        ? `<tr><td colspan="7" class="empty-state">Chưa có vòng FedAvg.</td></tr>`
         : rounds.map((r) => `
           <tr>
             <td class="mono"><strong>#${r.round_number}</strong></td>

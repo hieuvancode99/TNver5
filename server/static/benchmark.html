@@ -10,30 +10,27 @@
   <div class="main-wrap">
     <header id="topbar" class="topbar"></header>
     <main class="content">
-      <div class="ro-banner">
-        <strong>M10 XAI EVALUATION &amp; EDGE-VS-CLOUD LATENCY LAB (READ-ONLY)</strong> — Số liệu thực nghiệm đánh giá <code>Fidelity+</code>, <code>Fidelity-</code>, <code>Sparsity</code>, <code>HitRate</code> trên tập Test UNSW 4 lớp &amp; so sánh thời gian sinh giải thích tại <strong>Edge (1-thread CPU, 0ms mạng)</strong> so với <strong>Cloud Compute</strong> và <strong>Cloud End-to-End</strong> (đo thực tế: Edge gửi đồ thị ẩn danh qua HTTP tới Server và bấm giờ toàn bộ vòng khứ hồi; chi phí mạng = E2E − Cloud Compute, không dùng công thức mô phỏng). Chạy <code>socctl benchmark-xai</code> để cập nhật.
-      </div>
       <div class="page-header">
         <div>
-          <h2>Đánh giá Độ tin cậy XAI &amp; So sánh Thời gian Sinh Giải thích Edge vs Cloud</h2>
-          <p>Đáp ứng trực tiếp yêu cầu thực hành số 4 &amp; số 5 của Đề tài 141 - M10</p>
+          <h2>Đánh giá XAI &amp; Độ trễ Edge vs Cloud</h2>
+          <p>Fidelity+, Fidelity-, Sparsity, HitRate · So sánh Edge (1T) và Cloud đo thực tế</p>
         </div>
-        <span class="badge cyan" id="batch-badge">Chưa có phiên benchmark</span>
+        <span class="badge cyan" id="batch-badge">Chưa có dữ liệu</span>
       </div>
 
       <section class="grid-2">
         <div class="card">
-          <div class="card-title"><span>So sánh Thời gian Sinh Giải thích — Dual-Objective GNNExplainer (ms)</span></div>
+          <div class="card-title"><span>Độ trễ GNNExplainer (ms)</span></div>
           <div id="chart-gnn" class="svg-box" style="height:260px"></div>
         </div>
         <div class="card">
-          <div class="card-title"><span>So sánh Thời gian Sinh Giải thích — Edge_GradXInput (ms)</span></div>
+          <div class="card-title"><span>Độ trễ Edge_GradXInput (ms)</span></div>
           <div id="chart-att" class="svg-box" style="height:260px"></div>
         </div>
       </section>
 
       <section class="card mt-16">
-        <div class="card-title"><span>Bảng Số liệu Chi tiết XAI M10 Theo Từng Domain (PostgreSQL <code>xai_benchmarks</code>)</span></div>
+        <div class="card-title"><span>Kết quả Benchmark theo Miền</span></div>
         <table>
           <thead>
             <tr>
@@ -61,7 +58,7 @@
     function renderGroupedBar(containerId, rows) {
       const el = document.getElementById(containerId);
       if (!rows || rows.length === 0) {
-        el.innerHTML = `<div class="empty-state" style="padding-top:95px">Chưa có dữ liệu. Chạy <code>socctl benchmark-xai --samples 12</code> trên Terminal Server.</div>`;
+        el.innerHTML = `<div class="empty-state" style="padding-top:95px">Chưa có dữ liệu benchmark.</div>`;
         return;
       }
       const W = 540, H = 250, padL = 52, padR = 20, padT = 28, padB = 46;
@@ -89,13 +86,24 @@
           <text x="${(gx + barW * 1.5 + 5).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#94a3b8" font-size="9.5">${TN5.esc(r.client_id)}</text>`;
       }).join("");
 
+      const gridLines = [0, 0.25, 0.5, 0.75, 1.0].map((frac) => {
+        const val = maxVal * frac;
+        const y = padT + plotH - frac * plotH;
+        const label = maxVal >= 50 ? Math.round(val).toString() : val.toFixed(1);
+        return `
+          <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
+                stroke="${frac === 0 ? '#334155' : '#1e293b'}" stroke-dasharray="${frac === 0 ? '' : '3 3'}"/>
+          <text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="9" font-family="Consolas,monospace">${label}</text>`;
+      }).join("");
+
       el.innerHTML = `
         <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:100%">
-          <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#334155"/>
+          ${gridLines}
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#334155"/>
           <g font-size="10" fill="#cbd5e1">
-            <rect x="${padL}" y="8" width="10" height="10" fill="#f59e0b" rx="2"/><text x="${padL + 14}" y="17">Edge (1T, 0ms net)</text>
-            <rect x="${padL + 135}" y="8" width="10" height="10" fill="#38bdf8" rx="2"/><text x="${padL + 149}" y="17">Cloud Compute</text>
-            <rect x="${padL + 255}" y="8" width="10" height="10" fill="#a78bfa" rx="2"/><text x="${padL + 269}" y="17">Cloud E2E (đo HTTP thực)</text>
+            <rect x="${padL}" y="8" width="10" height="10" fill="#f59e0b" rx="2"/><text x="${padL + 14}" y="17">Edge (1T)</text>
+            <rect x="${padL + 95}" y="8" width="10" height="10" fill="#38bdf8" rx="2"/><text x="${padL + 109}" y="17">Cloud Compute</text>
+            <rect x="${padL + 215}" y="8" width="10" height="10" fill="#a78bfa" rx="2"/><text x="${padL + 229}" y="17">Cloud E2E</text>
           </g>
           ${bars}
         </svg>`;
@@ -119,7 +127,7 @@
       };
 
       document.getElementById("bench-body").innerHTML = rows.length === 0
-        ? `<tr><td colspan="10" class="empty-state">Chưa có dữ liệu benchmark. Chạy <code>socctl benchmark-xai --samples 12</code>.</td></tr>`
+        ? `<tr><td colspan="10" class="empty-state">Chưa có dữ liệu benchmark.</td></tr>`
         : rows.map((r) => `
           <tr>
             <td><strong>${TN5.esc(r.client_id)}</strong> (${TN5.esc(r.domain)})</td>

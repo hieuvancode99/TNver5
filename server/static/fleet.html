@@ -10,17 +10,13 @@
   <div class="main-wrap">
     <header id="topbar" class="topbar"></header>
     <main class="content">
-      <div class="ro-banner">
-        <strong>FLEET TELEMETRY &amp; ACTIVE DEFENSE MONITOR</strong> — Không có nút giả lập tấn công (100% lưu lượng thật từ Kali Linux). Điều hành huấn luyện lại tại <a href="/retrain" style="color:#38bdf8">/retrain</a> hoặc Terminal CLI <code>socctl</code>.
-      </div>
-
       <!-- Dynamic Fleet-Wide 2-Tier Red/Amber Alert Banner -->
       <div id="fleet-alert-banner"></div>
 
       <div class="page-header">
         <div>
-          <h2>Giám sát Toàn đội 3 Miền IoT (Fleet Health &amp; Live Alert Stream)</h2>
-          <p>Trạng thái thời gian thực của Smart Home (:9001), Smart Factory (:9002) và Smart Hospital (:9003)</p>
+          <h2>Giám sát 3 Miền IoT</h2>
+          <p>Smart Home (:9001) · Smart Factory (:9002) · Smart Hospital (:9003)</p>
         </div>
         <div id="fleet-unblock-all-wrap"></div>
       </div>
@@ -29,7 +25,7 @@
 
       <section class="card mt-16">
         <div class="card-title">
-          <span>Luồng Sự kiện &amp; Cảnh báo Thời gian thực (Live Alert Stream — PostgreSQL)</span>
+          <span>Cảnh báo thời gian thực</span>
           <span class="badge cyan" id="alert-count">0 sự kiện</span>
         </div>
         <table>
@@ -87,31 +83,31 @@
       if (isoList.length > 0 || atkList.length > 0) {
         const parts = [];
         if (isoList.length > 0) {
-          parts.push(`🔴 SỰ CỐ CHƯA BIẾT — ĐÃ CÔ LẬP: ${isoList.map((c) => `${c.client_id} (${c.domain})`).join(", ")}`);
+          parts.push(`🔴 SỰ CỐ CÔ LẬP: ${isoList.map((c) => `${c.client_id} (${c.domain})`).join(", ")}`);
         }
         if (atkList.length > 0) {
-          parts.push(`🚨 ĐANG BỊ TẤN CÔNG & CHẶN CHỦ ĐỘNG: ${atkList.map((c) => `${c.client_id} [${(c.telemetry || {}).last_attack_class || "Attack"}]`).join(", ")}`);
+          parts.push(`🚨 TẤN CÔNG: ${atkList.map((c) => `${c.client_id} [${(c.telemetry || {}).last_attack_class || "Attack"}]`).join(", ")}`);
         }
         bannerWrap.innerHTML = `
           <div class="alert-banner red">
             <div><span class="dot red" style="margin-right:8px"></span>${TN5.esc(parts.join("  |  "))}</div>
             <div style="display:flex;gap:8px;align-items:center">
-              ${isoList.length > 0 ? `<a href="/retrain" class="btn btn-purple" style="padding:5px 11px;font-size:12px;text-decoration:none">Mở Studio Huấn luyện lại</a>` : ""}
-              ${totalBlockedRules > 0 ? `<button class="btn-unblock-sm" style="padding:5px 11px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn toàn đội (${totalBlockedRules} IP)</button>` : ""}
+              ${isoList.length > 0 ? `<a href="/retrain" class="btn btn-purple" style="padding:5px 11px;font-size:12px;text-decoration:none">Mở Retrain Studio</a>` : ""}
+              ${totalBlockedRules > 0 ? `<button class="btn-unblock-sm" style="padding:5px 11px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn tất cả (${totalBlockedRules})</button>` : ""}
             </div>
           </div>`;
       } else if (defList.length > 0) {
         bannerWrap.innerHTML = `
           <div class="alert-banner amber">
-            <div>🛡 ĐANG PHÒNG THỦ CHỦ ĐỘNG: ${defList.map((c) => `${c.client_id} (${((c.telemetry || {}).active_mitigations || []).length} IP)`).join(", ")} đang giữ luật chặn trong Blocklist.</div>
-            <button class="btn-unblock-sm" style="padding:5px 11px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn toàn đội</button>
+            <div>🛡 ĐANG CHẶN: ${defList.map((c) => `${c.client_id} (${((c.telemetry || {}).active_mitigations || []).length} IP)`).join(", ")}</div>
+            <button class="btn-unblock-sm" style="padding:5px 11px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn tất cả</button>
           </div>`;
       } else {
         bannerWrap.innerHTML = "";
       }
 
       document.getElementById("fleet-unblock-all-wrap").innerHTML = totalBlockedRules > 0
-        ? `<button class="btn btn-amber" style="padding:6px 12px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn toàn đội (${totalBlockedRules} IP)</button>`
+        ? `<button class="btn btn-amber" style="padding:6px 12px;font-size:12px" onclick="unblockFleetIP('all', null)">Gỡ chặn tất cả (${totalBlockedRules})</button>`
         : "";
 
       const grid = document.getElementById("fleet-grid");
@@ -126,11 +122,11 @@
         const cardCls = (isIso || isAtk) ? "danger-pulse" : isDef ? "warn-defend" : "healthy";
         const badgeCls = (isIso || isAtk) ? "red" : isDef ? "amber" : "green";
         const badgeTxt = isIso
-          ? "🔴 AFFECTED_ISOLATED"
+          ? "🔴 ISOLATED"
           : isAtk
-          ? `🚨 ĐANG BỊ TẤN CÔNG (${t.last_attack_class || "ATK"})`
+          ? `🚨 ${t.last_attack_class || "ATTACK"}`
           : isDef
-          ? `🛡 ĐANG PHÒNG THỦ (${mitList.length} IP)`
+          ? `🛡 CHẶN (${mitList.length} IP)`
           : "● HEALTHY";
 
         const fe = c.fedeval_metrics || {};
@@ -181,7 +177,7 @@
       document.getElementById("alert-count").textContent = `${alerts.length} sự kiện`;
       const tbody = document.getElementById("alerts-body");
       tbody.innerHTML = alerts.length === 0
-        ? `<tr><td colspan="7" class="empty-state">Chưa có cảnh báo tấn công nào. Hệ thống đang vận hành an toàn.</td></tr>`
+        ? `<tr><td colspan="7" class="empty-state">Chưa có cảnh báo.</td></tr>`
         : alerts.map((a) => {
             const isCrit = a.event_type === "INCIDENT_TRIGGERED";
             const evCls = isCrit ? "red" : a.mitigated ? "red" : a.is_ood ? "amber" : "cyan";

@@ -20,7 +20,7 @@
    */
   function renderSubgraph(sub) {
     if (!sub || !sub.nodes || sub.nodes.length === 0) {
-      return `<div style="padding:108px 16px;text-align:center;color:#64748b;font-size:12.5px">Chưa có Subgraph XAI cục bộ. Hãy bắn lưu lượng kiểm thử từ Kali Linux để xem giải thích trực tiếp.</div>`;
+      return `<div style="padding:108px 16px;text-align:center;color:#64748b;font-size:12.5px">Chưa có dữ liệu XAI.</div>`;
     }
     const W = 580;
     const nodes = sub.nodes || [];
@@ -29,24 +29,36 @@
     const suspects = nodes.filter((n) => n.role === "suspect_src");
     const hubs = nodes.filter((n) => n.role === "target_hub");
     const peers = nodes.filter((n) => n.role !== "suspect_src" && n.role !== "target_hub");
-    const H = Math.max(265, suspects.length * 92 + 36, peers.length * 52 + 36);
+    const H = Math.max(
+      265,
+      suspects.length * 96 + 48,
+      hubs.length * 98 + 48,
+      peers.length * 52 + 44
+    );
 
     const pos = {};
-    // Hub at center-right
+    const nodeById = {};
+    nodes.forEach((n) => {
+      nodeById[n.id] = n;
+    });
+    const hubX = 332;
+    // Hub at center-right with generous vertical spacing
     if (hubs.length > 0) {
+      const gap = Math.max(94, (H - 88) / Math.max(1, hubs.length));
+      const startY = H / 2 - ((hubs.length - 1) * gap) / 2;
       hubs.forEach((h, i) => {
-        pos[h.id] = { x: 332, y: H / 2 + (i - (hubs.length - 1) / 2) * 58 };
+        pos[h.id] = { x: hubX, y: startY + i * gap };
       });
     }
     // Attackers clearly aligned on the LEFT column with zero vertical overlap
     suspects.forEach((n, i) => {
-      const gap = Math.max(88, (H - 72) / Math.max(1, suspects.length));
+      const gap = Math.max(92, (H - 84) / Math.max(1, suspects.length));
       const startY = H / 2 - ((suspects.length - 1) * gap) / 2;
       pos[n.id] = { x: 96, y: startY + i * gap };
     });
     // Benign background sensors arrayed neatly on the RIGHT column
     peers.forEach((n, i) => {
-      const gap = Math.min(52, (H - 56) / Math.max(1, peers.length));
+      const gap = Math.max(44, Math.min(54, (H - 64) / Math.max(1, peers.length)));
       const startY = H / 2 - ((peers.length - 1) * gap) / 2;
       pos[n.id] = { x: 508, y: startY + i * gap };
     });
@@ -61,46 +73,121 @@
         </marker>
       </defs>`;
 
-    const edgeSvg = edges
-      .map((e) => {
-        const s = pos[e.source];
-        const t = pos[e.target];
-        if (!s || !t) return "";
+    const edgeKeys = new Set(edges.map((e) => `${e.source}->${e.target}`));
+    const roleRadius = (id) => {
+      const r = (nodeById[id] || {}).role;
+      if (r === "target_hub") return 23;
+      if (r === "suspect_src") return 22;
+      return 11;
+    };
+
+    const placedLabels = [];
+    const pickLabelPos = (mx, my, boxW, boxH) => {
+      const cx = Math.max(boxW / 2 + 6, Math.min(W - boxW / 2 - 6, mx));
+      const overlaps = (x, y) =>
+        placedLabels.some(
+          (b) => Math.abs(x - b.x) < (boxW + b.w) / 2 + 4 && Math.abs(y - b.y) < (boxH + b.h) / 2 + 3
+        );
+      for (const dy of [0, -22, 22, -44, 44]) {
+        const cy = Math.max(boxH / 2 + 4, Math.min(H - boxH / 2 - 4, my + dy));
+        if (!overlaps(cx, cy)) {
+          placedLabels.push({ x: cx, y: cy, w: boxW, h: boxH });
+          return { x: cx, y: cy };
+        }
+      }
+      const fallbackY = Math.max(boxH / 2 + 4, Math.min(H - boxH / 2 - 4, my));
+      placedLabels.push({ x: cx, y: fallbackY, w: boxW, h: boxH });
+      return { x: cx, y: fallbackY };
+    };
+
+    const bgEdgeParts = [];
+    const impEdgeParts = [];
+    const impLabelParts = [];
+
+    edges.forEach((e) => {
+      const s = pos[e.source];
+      const t = pos[e.target];
+      if (!s || !t) return;
+
+      let dPath = "";
+      let mx = (s.x + t.x) / 2;
+      let my = (s.y + t.y) / 2;
+
+      if (e.source === e.target) {
+        const r = roleRadius(e.source);
+        dPath = `M ${(s.x - r * 0.6).toFixed(1)} ${(s.y - r).toFixed(1)} Q ${s.x.toFixed(1)} ${(s.y - r - 40).toFixed(1)} ${(s.x + r * 0.6).toFixed(1)} ${(s.y - r).toFixed(1)}`;
+        mx = s.x;
+        my = s.y - r - 24;
+      } else {
         const dx = t.x - s.x;
         const dy = t.y - s.y;
         const dist = Math.hypot(dx, dy) || 1;
-        const padStart = e.is_important ? 18 : 11;
-        const padEnd = e.is_important ? 24 : 20;
-        const x1 = s.x + (dx / dist) * padStart;
-        const y1 = s.y + (dy / dist) * padStart;
-        const x2 = t.x - (dx / dist) * padEnd;
-        const y2 = t.y - (dy / dist) * padEnd;
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
+        const sameCol = Math.abs(dx) < 16;
+        const skipsHub =
+          hubs.length > 0 &&
+          ((s.x < hubX - 24 && t.x > hubX + 24) || (t.x < hubX - 24 && s.x > hubX + 24));
+        const hasReverse = edgeKeys.has(`${e.target}->${e.source}`);
 
-        if (e.is_important) {
-          const imp = Number(e.importance || 0);
-          const sw = (2.4 + imp * 2.2).toFixed(1);
-          const tag = e.summary_tag || `${e.flow_count || 1} luồng · ${e.protocol || "TCP"} · XAI ${imp.toFixed(2)}`;
-          const boxW = Math.max(118, tag.length * 6.0);
-          return `
-            <g>
-              <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
-                    stroke="#ef4444" stroke-width="${sw}" marker-end="url(#edge-arr-atk)" stroke-opacity="0.95"/>
-              <rect x="${(mx - boxW / 2).toFixed(1)}" y="${(my - 11).toFixed(1)}" width="${boxW.toFixed(1)}" height="19" rx="5"
-                    fill="#1f0a10" stroke="#ef4444" stroke-width="1"/>
-              <text x="${mx.toFixed(1)}" y="${(my + 2).toFixed(1)}" text-anchor="middle" fill="#fecaca" font-size="9.5" font-weight="700" font-family="Consolas,monospace">${esc(tag)}</text>
-            </g>`;
+        let cx = (s.x + t.x) / 2;
+        let cy = (s.y + t.y) / 2;
+        if (sameCol) {
+          const side = s.x > W * 0.7 ? -1 : 1;
+          cx = s.x + side * 54;
+        } else if (skipsHub) {
+          const dir = cy <= H / 2 ? -1 : 1;
+          cy = Math.max(22, Math.min(H - 22, cy + dir * 74));
+        } else if (hasReverse) {
+          const nx = -dy / dist;
+          const ny = dx / dist;
+          cx += nx * 24;
+          cy += ny * 24;
         }
-        const fc = e.flow_count || 1;
-        return `
+
+        const pStart = roleRadius(e.source);
+        const pEnd = roleRadius(e.target) + 2;
+        const v1x = cx - s.x, v1y = cy - s.y;
+        const v1d = Math.hypot(v1x, v1y) || 1;
+        const v2x = t.x - cx, v2y = t.y - cy;
+        const v2d = Math.hypot(v2x, v2y) || 1;
+
+        const x1 = s.x + (v1x / v1d) * pStart;
+        const y1 = s.y + (v1y / v1d) * pStart;
+        const x2 = t.x - (v2x / v2d) * pEnd;
+        const y2 = t.y - (v2y / v2d) * pEnd;
+
+        dPath = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        mx = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+        my = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+      }
+
+      if (e.is_important) {
+        const imp = Number(e.importance || 0);
+        const sw = (2.4 + imp * 2.2).toFixed(1);
+        const tag = e.summary_tag || `${e.flow_count || 1} luồng · ${e.protocol || "TCP"} · XAI ${imp.toFixed(2)}`;
+        const boxW = Math.max(118, tag.length * 6.0);
+        const lbl = pickLabelPos(mx, my, boxW, 19);
+        impEdgeParts.push(`
+          <path d="${dPath}" fill="none" stroke="#ef4444" stroke-width="${sw}"
+                marker-end="url(#edge-arr-atk)" stroke-opacity="0.95"/>`);
+        impLabelParts.push(`
           <g>
-            <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
-                  stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#edge-arr-bg)" stroke-opacity="0.65"/>
+            <rect x="${(lbl.x - boxW / 2).toFixed(1)}" y="${(lbl.y - 9.5).toFixed(1)}" width="${boxW.toFixed(1)}" height="19" rx="5"
+                  fill="#1f0a10" stroke="#ef4444" stroke-width="1"/>
+            <text x="${lbl.x.toFixed(1)}" y="${(lbl.y + 3).toFixed(1)}" text-anchor="middle" fill="#fecaca" font-size="9.5" font-weight="700" font-family="Consolas,monospace">${esc(tag)}</text>
+          </g>`);
+      } else {
+        const fc = e.flow_count || 1;
+        bgEdgeParts.push(`
+          <g>
+            <path d="${dPath}" fill="none" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"
+                  marker-end="url(#edge-arr-bg)" stroke-opacity="0.65"/>
             <text x="${mx.toFixed(1)}" y="${(my - 4).toFixed(1)}" text-anchor="middle" fill="#64748b" font-size="8.5" font-family="Consolas,monospace">${fc} luồng nền</text>
-          </g>`;
-      })
-      .join("");
+          </g>`);
+      }
+    });
+
+    const edgeSvg = bgEdgeParts.join("") + impEdgeParts.join("");
+    const labelSvg = impLabelParts.join("");
 
     const nodeSvg = nodes
       .map((n) => {
@@ -137,7 +224,8 @@
       })
       .join("");
 
-    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:100%">${defs}${edgeSvg}${nodeSvg}</svg>`;
+    const displayH = Math.min(H, 360);
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${displayH}px;display:block">${defs}${edgeSvg}${nodeSvg}${labelSvg}</svg>`;
   }
 
   window.unblockIP = async function (target) {
@@ -172,46 +260,46 @@
       cardGw && cardGw.classList.add("alert-red");
       banner.className = "alert-banner isolated";
       banner.innerHTML = `
-        <div><span class="pulse-dot"></span><strong>SỰ CỐ TẤN CÔNG CHƯA BIẾT — ĐÃ CÔ LẬP (${esc(st.client_id)})</strong> · Dịch vụ IoT Gateway bị ảnh hưởng thật (HTTP 503: ${t.http_503_count}, Lock: ${t.account_locked ? "423" : "No"}, Drop: ${t.telemetry_drop_pct}%). Đã đóng gói Subgraph ẩn danh gửi Cloud Server điều tra (cấm FL train cục bộ).</div>`;
+        <div><span class="pulse-dot"></span><strong>SỰ CỐ CÔ LẬP (${esc(st.client_id)})</strong> · 503: ${t.http_503_count} · Lock: ${t.account_locked ? "423" : "No"} · Drop: ${t.telemetry_drop_pct}% · Đã gửi Subgraph ẩn danh về Cloud.</div>`;
     } else if (alertLvl === "UNDER_ATTACK") {
       document.body.classList.add("state-attack");
       cardMit && cardMit.classList.add("alert-red");
-      const secs = t.seconds_since_attack != null ? ` (${Math.round(t.seconds_since_attack)}s trước)` : "";
-      const srcStr = t.last_attack_source_masked ? ` từ <code>${esc(t.last_attack_source_masked)}</code>` : "";
+      const secs = t.seconds_since_attack != null ? ` (${Math.round(t.seconds_since_attack)}s)` : "";
+      const srcStr = t.last_attack_source_masked ? ` · <code>${esc(t.last_attack_source_masked)}</code>` : "";
       banner.className = "alert-banner attack";
       banner.innerHTML = `
-        <div><span class="pulse-dot"></span><strong>CẢNH BÁO TẤN CÔNG TRỰC TIẾP: ${esc(t.last_attack_class || "ATTACK")}</strong>${srcStr}${secs} — Đang chặn chủ động (<strong>${t.mitigated_total || 0}</strong> gói đã chặn, dịch vụ vẫn giữ <strong>200 OK</strong>).</div>
-        ${mits.length > 0 ? `<button class="btn-unblock-all" onclick="unblockIP(null)">Gỡ chặn ngay (${mits.length} IP)</button>` : ""}`;
+        <div><span class="pulse-dot"></span><strong>TẤN CÔNG: ${esc(t.last_attack_class || "ATTACK")}</strong>${srcStr}${secs} · Đã chặn <strong>${t.mitigated_total || 0}</strong> gói (200 OK).</div>
+        ${mits.length > 0 ? `<button class="btn-unblock-all" onclick="unblockIP(null)">Gỡ chặn (${mits.length})</button>` : ""}`;
     } else if (alertLvl === "DEFENDING") {
       document.body.classList.add("state-defending");
       cardMit && cardMit.classList.add("alert-amber");
       banner.className = "alert-banner defending";
       banner.innerHTML = `
-        <div><strong>🛡 ĐANG PHÒNG THỦ CHỦ ĐỘNG</strong> — Hiện còn <strong>${mits.length} IP</strong> trong Active Mitigation Blocklist (tổng đã chặn <strong>${t.mitigated_total || 0}</strong> gói). Bấm gỡ chặn khi muốn thử lại kịch bản mới từ Kali.</div>
-        <button class="btn-unblock-all" onclick="unblockIP(null)">Gỡ chặn tất cả</button>`;
+        <div><strong>🛡 ĐANG CHẶN</strong> · <strong>${mits.length} IP</strong> trong Blocklist (${t.mitigated_total || 0} gói).</div>
+        <button class="btn-unblock-all" onclick="unblockIP(null)">Gỡ tất cả</button>`;
     } else {
       banner.className = "alert-banner";
       banner.innerHTML = "";
     }
 
     // 2. Header & Status Chips
-    document.getElementById("edge-title").textContent = `${st.display_name} (${st.client_id} · ${st.domain})`;
-    document.getElementById("edge-sub").textContent = `IoT Gateway :${st.gateway_port} | Local Storage: ${st.local_graph_count} graphs (${st.local_train_count} train / ${st.local_test_count} test) | Mitigation: ${st.mitigation_mode}`;
+    document.getElementById("edge-title").textContent = `${st.display_name} (${st.client_id})`;
+    document.getElementById("edge-sub").textContent = `Gateway :${st.gateway_port} · ${st.local_graph_count} đồ thị (${st.local_train_count}/${st.local_test_count}) · ${st.mitigation_mode}`;
 
-    let statusChipHtml = `<span class="chip green">● AN TOÀN (HEALTHY)</span>`;
+    let statusChipHtml = `<span class="chip green">● HEALTHY</span>`;
     let gwPillText = "Ổn định";
     let gwPillCls = "green";
     if (alertLvl === "ISOLATED") {
-      statusChipHtml = `<span class="chip red"><span class="pulse-dot"></span>AFFECTED_ISOLATED</span>`;
-      gwPillText = "SỰ CỐ · CÔ LẬP";
+      statusChipHtml = `<span class="chip red"><span class="pulse-dot"></span>ISOLATED</span>`;
+      gwPillText = "CÔ LẬP";
       gwPillCls = "red";
     } else if (alertLvl === "UNDER_ATTACK") {
-      statusChipHtml = `<span class="chip red"><span class="pulse-dot"></span>ĐANG BỊ TẤN CÔNG · CHẶN CHỦ ĐỘNG</span>`;
-      gwPillText = "ĐANG CHẶN TẤN CÔNG";
+      statusChipHtml = `<span class="chip red"><span class="pulse-dot"></span>TẤN CÔNG</span>`;
+      gwPillText = "ĐANG CHẶN";
       gwPillCls = "red";
     } else if (alertLvl === "DEFENDING") {
-      statusChipHtml = `<span class="chip amber">🛡 ĐANG PHÒNG THỦ (${mits.length} IP BỊ CHẶN)</span>`;
-      gwPillText = "ĐANG PHÒNG THỦ";
+      statusChipHtml = `<span class="chip amber">🛡 CHẶN (${mits.length} IP)</span>`;
+      gwPillText = "PHÒNG THỦ";
       gwPillCls = "amber";
     }
     const gwPill = document.getElementById("gw-live-pill");
@@ -270,7 +358,7 @@
         .join("");
       explainEl.innerHTML = `
         <div class="xai-explain-box ${latest && latest.predicted_class !== 'Normal' ? 'danger' : ''}">
-          <div><strong>Giải thích XAI (${esc(sub.method)} · ${sub.important_edge_count}/${sub.total_edge_count} cạnh trọng yếu):</strong> ${esc(sub.explanation_vi)}</div>
+          <div><strong>${esc(sub.method)}</strong> (${sub.important_edge_count}/${sub.total_edge_count} cạnh) — ${esc(sub.explanation_vi)}</div>
           ${feats ? `<div class="xai-feat-chips">${feats}</div>` : ""}
         </div>`;
     } else {
@@ -282,7 +370,7 @@
     btnAll.style.display = mits.length > 0 ? "inline-block" : "none";
     document.getElementById("mit-body").innerHTML =
       mits.length === 0
-        ? `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px">Chưa có IP nào trong Blocklist.</td></tr>`
+        ? `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px">Chưa có IP bị chặn.</td></tr>`
         : mits
             .map(
               (m) => `
@@ -304,7 +392,7 @@
       atkCnt > 0 ? `${atkCnt} cảnh báo / ${dets.length} cửa sổ` : `${dets.length} cửa sổ`;
     document.getElementById("det-body").innerHTML =
       dets.length === 0
-        ? `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:18px">Chưa có cửa sổ lưu lượng nào được phân tích.</td></tr>`
+        ? `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:18px">Chưa có dữ liệu.</td></tr>`
         : dets
             .slice(0, 15)
             .map((d) => {

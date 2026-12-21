@@ -43,7 +43,7 @@ body.state-isolated, body.state-attack, body.state-defending { background:var(--
 /* Upgraded XAI Subgraph Box & Vietnamese Explanation */
 .xai-legend { display:flex; flex-wrap:wrap; gap:10px; font-size:11px; color:#cbd5e1; margin-bottom:8px; background:#080d1a; padding:6px 10px; border-radius:8px; border:1px solid #1e293b; }
 .xai-legend span { display:inline-flex; align-items:center; gap:5px; }
-.svg-box { width:100%; height:265px; background:radial-gradient(circle at center, #0e172a, #060a14); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.svg-box { width:100%; min-height:265px; background:radial-gradient(circle at center, #0e172a, #060a14); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
 .xai-explain-box { margin-top:10px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.28); border-radius:8px; padding:10px 12px; font-size:12px; line-height:1.55; color:#e2e8f0; }
 .xai-explain-box.danger { background:rgba(239,68,68,0.12); border-color:rgba(239,68,68,0.45); color:#fee2e2; }
 .xai-feat-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }

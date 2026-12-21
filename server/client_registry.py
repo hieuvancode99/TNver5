@@ -5,6 +5,8 @@ import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import desc, select
+
 from server.database import DatabaseManager
 from server.db_models import ClientRecord, PrivacyAuditRecord, XAISubgraphRecord
 from shared.config import BASE_CLASS_NAMES, CLIENT_CONFIGS
@@ -30,6 +32,32 @@ class ClientRegistry:
         self._global_prototypes: Optional[PrototypeBankPayload] = None
         self._latest_domain_subgraphs: Dict[str, Dict[str, Any]] = {}
         self._seed_default_clients()
+        self._hydrate_latest_domain_subgraphs()
+
+    def _hydrate_latest_domain_subgraphs(self) -> None:
+        """Restore latest per-domain XAI subgraphs from DB so /xai survives Server restarts."""
+        with self.db.session() as s:
+            rows = s.scalars(
+                select(XAISubgraphRecord).order_by(desc(XAISubgraphRecord.id)).limit(120)
+            ).all()
+        latest_any: Dict[str, Dict[str, Any]] = {}
+        latest_live: Dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            entry = {
+                "client_id": r.client_id,
+                "domain": r.domain,
+                "source_kind": r.source_kind,
+                "predicted_class": r.predicted_class,
+                "subgraph": r.subgraph_json,
+                "timestamp": r.created_at.isoformat() if r.created_at else utc_now_iso(),
+            }
+            if r.client_id not in latest_any:
+                latest_any[r.client_id] = entry
+            if r.source_kind in ("INCIDENT", "LIVE") and r.client_id not in latest_live:
+                latest_live[r.client_id] = entry
+        with self._lock:
+            for cid in latest_any:
+                self._latest_domain_subgraphs[cid] = latest_live.get(cid) or latest_any[cid]
 
     def _seed_default_clients(self) -> None:
         with self.db.session() as s:
@@ -207,7 +235,13 @@ class ClientRegistry:
             "timestamp": utc_now_iso(),
         }
         with self._lock:
-            self._latest_domain_subgraphs[client_id] = entry
+            existing = self._latest_domain_subgraphs.get(client_id)
+            if not (
+                source_kind == "BENCHMARK"
+                and existing is not None
+                and existing.get("source_kind") in ("LIVE", "INCIDENT")
+            ):
+                self._latest_domain_subgraphs[client_id] = entry
 
         with self.db.session() as s:
             s.add(

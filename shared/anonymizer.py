@@ -146,9 +146,6 @@ class SubgraphAnonymizer:
             out_counts[s_i] += 1
             in_counts[d_i] += 1
 
-        # Identify the primary IoT Gateway target hub (highest incoming flows)
-        hub_idx = int(np.argmax(in_counts)) if num_nodes > 0 and in_counts.max() > 0 else -1
-
         # Rank aggregated directed links by (is_important, max_importance, flow_count)
         global_max_imp = float(scores_np.max()) if scores_np.size > 0 else 0.0
         eff_threshold = max(float(threshold), 0.58, global_max_imp * 0.65)
@@ -181,9 +178,40 @@ class SubgraphAnonymizer:
         # Ensure at least the top link is marked important if all fell slightly under threshold
         if agg_links and not any(l["is_important"] for l in agg_links):
             agg_links[0]["is_important"] = True
-        # Keep top <=3 suspect attack links + top <=4 benign background links so SVG NEVER overlaps!
+        # Keep top <=3 suspect attack links so SVG stays clean and legible
         imp_selected = [l for l in agg_links if l["is_important"]][:3]
-        bg_selected = [l for l in agg_links if not l["is_important"]][:4]
+
+        # Identify a SINGLE primary target hub: prefer the destination receiving the most
+        # XAI-important traffic (breaking ties by total in-degree), falling back to global argmax.
+        imp_dst_stats: Dict[int, List[float]] = {}
+        for lk in imp_selected:
+            if lk["s_i"] == lk["d_i"]:
+                continue
+            d_i = lk["d_i"]
+            st = imp_dst_stats.setdefault(d_i, [0.0, 0.0, float(in_counts[d_i])])
+            st[0] += float(lk["importance"]) * float(lk["flow_count"])
+            st[1] += float(lk["flow_count"])
+        if imp_dst_stats:
+            hub_idx = max(
+                imp_dst_stats.keys(),
+                key=lambda d: (imp_dst_stats[d][0], imp_dst_stats[d][2]),
+            )
+        elif num_nodes > 0 and in_counts.max() > 0:
+            hub_idx = int(np.argmax(in_counts))
+        else:
+            hub_idx = -1
+
+        # Prefer background links connected to the primary target hub for a cohesive subgraph
+        bg_candidates = [l for l in agg_links if not l["is_important"]]
+        bg_candidates.sort(
+            key=lambda l: (
+                1 if (l["d_i"] == hub_idx or l["s_i"] == hub_idx) else 0,
+                l["flow_count"],
+                l["importance"],
+            ),
+            reverse=True,
+        )
+        bg_selected = bg_candidates[:4]
         selected_links = (imp_selected + bg_selected)[:max_edges_display]
 
         node_importance = np.zeros(num_nodes, dtype=float)
@@ -219,7 +247,7 @@ class SubgraphAnonymizer:
         for n_i in sorted(used_nodes):
             out_r = float(x_np[n_i, 0]) if x_np.shape[1] > 0 else 0.0
             in_r = float(x_np[n_i, 1]) if x_np.shape[1] > 1 else 0.0
-            if n_i == hub_idx or in_r > out_r * 1.3:
+            if n_i == hub_idx:
                 role = "target_hub"
                 role_label = "IoT Gateway đích"
             elif n_i in suspect_nodes:
@@ -298,7 +326,11 @@ class SubgraphAnonymizer:
             dst_name = (
                 dst_node.display_label
                 if (include_local_masked_ip and dst_node and dst_node.display_label)
-                else f"Gateway đích ({dst_node.id if dst_node else hashed_ids[top_lk['d_i']]})"
+                else (
+                    f"Gateway đích ({dst_node.id})"
+                    if (dst_node and dst_node.role == "target_hub")
+                    else f"nút đích ({dst_node.id if dst_node else hashed_ids[top_lk['d_i']]})"
+                )
             )
             cls_txt = predicted_class or "Bất thường"
             conf_txt = f" ({confidence * 100:.1f}%)" if confidence > 0 else ""

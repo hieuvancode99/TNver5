@@ -642,22 +642,62 @@ class ServerState:
                     if idx_g < len(src):
                         raw_graph_dicts.append(src[idx_g])
             serialized_graphs = [SerializedGraph.model_validate(g) for g in raw_graph_dicts]
-            result, global_proto_dict = self.retrainer.retrain_for_incident(
-                incident_id=resolved_inc_id,
-                run_id=run_id,
-                current_checkpoint_path=Path(latest_mv.checkpoint_path),
-                current_class_names=cur_classes,
-                current_mitigation_families=cur_mit_fams,
-                target_version=target_version,
-                assigned_label=str(inc["assigned_label"]),
-                label_mode=str(inc.get("label_mode") or "NEW_CLASS"),
-                mitigation_family=str(inc.get("mitigation_family") or "generic"),
-                anonymized_graphs=serialized_graphs,
-                epochs=req.epochs,
-                backbone_lr=req.backbone_lr,
-                head_lr=req.head_lr,
-                on_epoch=_handle_epoch,
+
+            victim_client_ids = sorted(
+                {str(inc["client_id"])} | {str(s_inc["client_id"]) for s_inc in sibling_incs}
             )
+            use_federated = (
+                req.retrain_mode == "federated"
+                and self.enable_flower
+                and self.flower.running
+            )
+            fl_records: List[FLRoundRecord] = []
+
+            if use_federated:
+                base_train, base_val = self.retrainer._load_base_replay()
+                prior_store = self.retrainer._load_incident_replay_store()
+                result, global_proto_dict, fl_records, updated_prior_store = (
+                    self.flower.run_fcil_retrain_rounds(
+                        incident_id=resolved_inc_id,
+                        run_id=run_id,
+                        current_checkpoint_path=Path(latest_mv.checkpoint_path),
+                        current_class_names=cur_classes,
+                        current_mitigation_families=cur_mit_fams,
+                        target_version=target_version,
+                        assigned_label=str(inc["assigned_label"]),
+                        label_mode=str(inc.get("label_mode") or "NEW_CLASS"),
+                        mitigation_family=str(inc.get("mitigation_family") or "generic"),
+                        victim_client_ids=victim_client_ids,
+                        anonymized_graphs=serialized_graphs,
+                        base_train=base_train,
+                        base_val=base_val,
+                        prior_store=prior_store,
+                        fl_rounds=req.fl_rounds,
+                        epochs=req.epochs,
+                        backbone_lr=req.backbone_lr,
+                        head_lr=req.head_lr,
+                        on_epoch=_handle_epoch,
+                    )
+                )
+                if result.gate_passed:
+                    self.retrainer._save_incident_replay_store(updated_prior_store)
+            else:
+                result, global_proto_dict = self.retrainer.retrain_for_incident(
+                    incident_id=resolved_inc_id,
+                    run_id=run_id,
+                    current_checkpoint_path=Path(latest_mv.checkpoint_path),
+                    current_class_names=cur_classes,
+                    current_mitigation_families=cur_mit_fams,
+                    target_version=target_version,
+                    assigned_label=str(inc["assigned_label"]),
+                    label_mode=str(inc.get("label_mode") or "NEW_CLASS"),
+                    mitigation_family=str(inc.get("mitigation_family") or "generic"),
+                    anonymized_graphs=serialized_graphs,
+                    epochs=req.epochs,
+                    backbone_lr=req.backbone_lr,
+                    head_lr=req.head_lr,
+                    on_epoch=_handle_epoch,
+                )
             result.merged_incident_ids = merged_inc_ids
             if len(merged_inc_ids) > 1:
                 result.gate_details = (
@@ -686,7 +726,8 @@ class ServerState:
                     new_mit_fams[str(inc["assigned_label"])] = str(
                         inc.get("mitigation_family") or "generic"
                     )
-                    origin_tag = f"SERVER_RETRAIN:{','.join(merged_inc_ids)}"[:64]
+                    prefix = "FEDERATED_FCIL" if result.retrain_mode == "federated" else "SERVER_RETRAIN"
+                    origin_tag = f"{prefix}:{','.join(merged_inc_ids)}"[:64]
                     s.add(
                         ModelVersionRecord(
                             version=target_version,
@@ -698,6 +739,19 @@ class ServerState:
                             fedeval_results={},
                         )
                     )
+                    s.flush()
+                    for fl_r in fl_records:
+                        s.add(
+                            FLRoundRecordModel(
+                                round_number=fl_r.round_number,
+                                model_version=target_version,
+                                participating_clients=fl_r.participating_clients,
+                                skipped_clients=fl_r.skipped_clients,
+                                avg_loss=fl_r.avg_loss,
+                                global_acc=fl_r.global_acc,
+                                macro_f1=fl_r.macro_f1,
+                            )
+                        )
                     for mid in merged_inc_ids:
                         inc_rec = s.get(IncidentRecord, mid)
                         if inc_rec:
@@ -889,7 +943,7 @@ class ServerState:
 
                 covered_fams = set()
                 covered_labels = set()
-                if mv_rec.origin_source.startswith("SERVER_RETRAIN:"):
+                if mv_rec.origin_source.startswith(("SERVER_RETRAIN:", "FEDERATED_FCIL:")):
                     raw_ids = mv_rec.origin_source.split(":", 1)[1]
                     for inc_id in [x.strip() for x in raw_ids.split(",") if x.strip()]:
                         inc_rec = s.get(IncidentRecord, inc_id)
@@ -1148,8 +1202,14 @@ class ServerState:
             )
             domain = str(edge_res.get("domain", CLIENT_CONFIGS[cid]["domain"]))
 
-            # Store representative per-domain XAI subgraphs so Cloud /xai page displays all 3 domains live!
-            for rep in edge_res.get("representative_subgraphs", []):
+            # Store representative per-domain XAI subgraphs (1 best sample per attack class)
+            # ordered so the highest-fidelity representative becomes the featured benchmark card on /xai.
+            reps = sorted(
+                edge_res.get("representative_subgraphs", []),
+                key=lambda rep: float((rep.get("subgraph") or {}).get("fidelity_plus") or 0.0)
+                - abs(float((rep.get("subgraph") or {}).get("fidelity_minus") or 0.0)),
+            )
+            for rep in reps:
                 self.registry.record_domain_subgraph(
                     client_id=cid,
                     domain=domain,

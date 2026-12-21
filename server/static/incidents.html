@@ -10,18 +10,16 @@
   <div class="main-wrap">
     <header id="topbar" class="topbar"></header>
     <main class="content">
-      <div class="ro-banner">
-        <strong>INCIDENT &amp; RCA TELEMETRY VIEW (READ-ONLY)</strong> — Hiển thị báo cáo sự cố chưa biết từ Edge Client. Để gán nhãn và huấn luyện lại mô hình trên giao diện Web, chuyển sang trang <a href="/retrain" style="color:#a78bfa;font-weight:700">/retrain (Model Retraining Studio)</a> hoặc dùng Terminal CLI <code>socctl</code>.
-      </div>
       <div class="page-header">
         <div>
-          <h2>Điều tra Sự cố Chưa biết, Phân tích RCA &amp; Đối chiếu MITRE ATT&amp;CK</h2>
-          <p>Phân tích Z-score 10 đặc trưng đồ thị, Subgraph XAI ẩn danh và bảng khớp hồ sơ tấn công (7+ nhóm Kali)</p>
+          <h2>Sự cố &amp; Phân tích RCA</h2>
+          <p>Z-score đặc trưng · Subgraph ẩn danh · MITRE ATT&amp;CK</p>
         </div>
+        <a href="/retrain" class="btn btn-purple" style="padding:6px 12px;font-size:12px;text-decoration:none">Mở Retrain Studio</a>
       </div>
 
       <section class="card mb-12">
-        <div class="card-title"><span>Danh sách Sự cố Đã tiếp nhận (PostgreSQL)</span></div>
+        <div class="card-title"><span>Danh sách sự cố</span></div>
         <table>
           <thead>
             <tr>
@@ -49,7 +47,7 @@
     function renderDetail(inc) {
       const area = document.getElementById("inc-detail-area");
       if (!inc) {
-        area.innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty-state">Chưa có sự cố chưa biết nào được ghi nhận.</div></div>`;
+        area.innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty-state">Chưa có sự cố.</div></div>`;
         return;
       }
       const rca = inc.rca_report || {};
@@ -86,20 +84,20 @@
           <ul style="padding-left:18px;font-size:12.5px;line-height:1.7;color:#cbd5e1;margin-bottom:14px">
             ${(rca.causal_chain || []).map((s) => `<li>${TN5.esc(s)}</li>`).join("")}
           </ul>
-          <div class="card-title" style="margin-top:8px"><span>Biểu đồ Z-Score 10 Đặc trưng Cạnh vs Normal</span></div>
+          <div class="card-title" style="margin-top:8px"><span>Z-Score đặc trưng (vs Normal)</span></div>
           ${zBars}
         </div>
         <div style="display:flex;flex-direction:column;gap:16px">
           <div class="card danger">
             <div class="card-title">
-              <span>Subgraph Sự cố Ẩn danh (Subgraph-Only Privacy)</span>
-              <span class="badge green">${Number(pa.edges_pruned_pct || 0).toFixed(1)}% cạnh nội bộ đã cắt bỏ · 0 Raw IP</span>
+              <span>Subgraph sự cố ẩn danh</span>
+              <span class="badge green">Cắt ${Number(pa.edges_pruned_pct || 0).toFixed(1)}% · 0 Raw IP</span>
             </div>
             ${TN5.renderSubgraphSVG(inc.anonymized_xai_subgraph, 520, 255)}
             ${TN5.renderSubgraphExplanation(inc.anonymized_xai_subgraph, true)}
           </div>
           <div class="card">
-            <div class="card-title"><span>Bảng Đối chiếu MITRE ATT&amp;CK (0.6·Feat + 0.4·Impact)</span></div>
+            <div class="card-title"><span>Đối chiếu MITRE ATT&amp;CK</span></div>
             <table>
               <thead><tr><th>Hồ sơ Tấn công</th><th>MITRE</th><th>Feat</th><th>Impact</th><th>Match</th><th>Đề xuất</th></tr></thead>
               <tbody>${mitreRows}</tbody>
@@ -116,7 +114,7 @@
       const incs = d.incidents || [];
       if (!selectedIncId && incs.length > 0) selectedIncId = incs[0].incident_id;
       document.getElementById("inc-table").innerHTML = incs.length === 0
-        ? `<tr><td colspan="7" class="empty-state">Chưa có sự cố nào. Bắn tấn công chưa biết từ Kali Linux vào client1 (:9001) để kích hoạt.</td></tr>`
+        ? `<tr><td colspan="7" class="empty-state">Chưa có sự cố.</td></tr>`
         : incs.map((inc) => {
             const top = (inc.mitre_matches || [])[0] || {};
             const pa = inc.privacy_audit || {};
