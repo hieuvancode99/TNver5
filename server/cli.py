@@ -17,7 +17,7 @@ from shared.config import DEFAULT_CSV_PATH, SERVER_PORT
 
 app = typer.Typer(
     name="socctl",
-    help="TNver5 SOC Terminal CLI — Federated BotnetGAT + Graph XAI & Incident Defense",
+    help="TNver5 SOC Terminal CLI — Cloud: investigate & label incidents | Edge Clients: self-train & auto-update",
     no_args_is_help=True,
 )
 console = Console()
@@ -345,166 +345,113 @@ def inspect_incident(
 
 @app.command("label")
 def label_incident(
-    inc_id: str = typer.Argument("latest", help="Incident ID (e.g. INC-001)"),
+    inc_id: str = typer.Argument("latest", help="Incident ID (e.g. INC-001) or 'latest'"),
     name: Optional[str] = typer.Option(None, "--name", help="New class name (expands Global Schema K -> K+1)"),
     existing_class: Optional[str] = typer.Option(None, "--existing-class", help="Merge variant into existing class"),
     mitigation_family: Optional[str] = typer.Option(None, "--mitigation-family", help="Optional mitigation profile override"),
+    fl_rounds: int = typer.Option(5, "--fl-rounds", help="Flower FL rounds the Edge Clients train for"),
+    epochs: int = typer.Option(15, "--epochs", help="Total local epochs budget split across FL rounds"),
     server: Optional[str] = typer.Option(None, "--server"),
 ):
-    """Assign a class label to an analyzed incident (expand 4->5->K or merge variant)."""
-    res = _api_request(
-        "POST",
-        f"/api/cli/incidents/{inc_id}/label",
-        server=server,
-        json_body={
-            "class_name": name,
-            "existing_class": existing_class,
-            "mitigation_family": mitigation_family,
-        },
-    )
-    console.print(
-        Panel(
-            f"[bold green]Incident {res['incident_id']} labeled![/]\n"
-            f"Assigned Class: [bold cyan]{res['assigned_label']}[/] ({res['label_mode']})\n"
-            f"Mitigation Family: [yellow]{res['mitigation_family']}[/]",
-            border_style="green",
-        )
-    )
-    _hint(f"socctl retrain {res['incident_id']} --epochs 15")
+    """Assign a label on the Cloud; the Edge Clients then train by themselves and auto-update.
 
-
-@app.command("retrain")
-def retrain_incident(
-    inc_id: str = typer.Argument("latest", help="Incident ID to retrain for"),
-    epochs: int = typer.Option(15, "--epochs", help="Total local/server epochs"),
-    fl_rounds: int = typer.Option(5, "--fl-rounds", help="Flower FL rounds (when --mode federated)"),
-    mode: str = typer.Option("federated", "--mode", help="Retrain mode: 'federated' (clients via Flower) or 'server'"),
-    backbone_lr: float = typer.Option(3e-4, "--backbone-lr"),
-    head_lr: float = typer.Option(3e-3, "--head-lr"),
-    server: Optional[str] = typer.Option(None, "--server"),
-):
-    """Retrain BotnetGAT for a labeled incident (default: Federated Client Retrain via Flower FedAvg)."""
-    url = f"{_server_url(server)}/api/cli/incidents/{inc_id}/retrain-stream"
-    mode_norm = "server" if mode.strip().lower() == "server" else "federated"
-    title_txt = (
-        f"Starting Federated Client FCIL Retraining for {inc_id} ({fl_rounds} FL rounds, ~{epochs} local epochs)..."
-        if mode_norm == "federated"
-        else f"Starting Server PyTorch Retraining for {inc_id} ({epochs} epochs)..."
-    )
-    console.print(Panel(f"[bold]{title_txt}[/]", style="cyan"))
-
-    final_res = None
-    step_lbl = "Round" if mode_norm == "federated" else "Epoch"
+    Flow: Cloud label -> new (expanded) weights sent to clients -> each client trains locally
+    (Flower FCIL) -> Cloud FedAvg + Validation Gate (no Cloud training) -> newest version is
+    rolled out automatically to every HEALTHY client (isolated victims are skipped).
+    """
+    url = f"{_server_url(server)}/api/cli/incidents/{inc_id}/label-stream"
+    body = {
+        "class_name": name,
+        "existing_class": existing_class,
+        "mitigation_family": mitigation_family,
+        "fl_rounds": fl_rounds,
+        "epochs": epochs,
+    }
+    final = None
     try:
-        with httpx.Client(timeout=240.0, trust_env=False) as client:
-            with client.stream(
-                "POST",
-                url,
-                json={
-                    "epochs": epochs,
-                    "fl_rounds": fl_rounds,
-                    "retrain_mode": mode_norm,
-                    "backbone_lr": backbone_lr,
-                    "head_lr": head_lr,
-                },
-            ) as resp:
+        with httpx.Client(timeout=None, trust_env=False) as client:
+            with client.stream("POST", url, json=body) as resp:
                 if resp.status_code >= 400:
-                    console.print(f"[bold red]Retrain failed ({resp.status_code}):[/] {resp.read().decode()}")
+                    detail = resp.read().decode()
+                    try:
+                        detail = json.loads(detail).get("detail", detail)
+                    except Exception:
+                        pass
+                    console.print(f"[bold red]Label failed ({resp.status_code}):[/] {detail}")
                     raise typer.Exit(code=1)
                 for line in resp.iter_lines():
                     if not line:
                         continue
                     msg = json.loads(line)
-                    if msg["event"] == "epoch":
-                        d = msg["data"]
+                    ev = msg.get("event")
+                    d = msg.get("data") or {}
+                    if ev == "labeled":
                         console.print(
-                            f"  {step_lbl} [bold]{d['epoch']:02d}/{d['total_epochs']:02d}[/] | "
-                            f"Loss: [yellow]{d['loss']:.4f}[/] | "
-                            f"Base 4-Cls Acc: [green]{d['base_4cls_acc']:.2f}%[/] | "
-                            f"New Class Acc: [cyan]{d['new_cls_acc']:.2f}%[/] | "
-                            f"Overall: {d['overall_acc']:.2f}%"
+                            Panel(
+                                f"[bold green]Incident {d['incident_id']} labeled on Cloud[/]\n"
+                                f"Assigned Class: [bold cyan]{d['assigned_label']}[/] ({d['label_mode']}) | "
+                                f"Mitigation Family: [yellow]{d.get('mitigation_family') or 'generic'}[/]\n"
+                                "[dim]Cloud does not train: new weights are now sent to the Edge Clients.[/]",
+                                border_style="green",
+                            )
                         )
-                    elif msg["event"] == "done":
-                        final_res = msg["data"]
-                    elif msg["event"] == "error":
-                        console.print(f"[bold red]Retrain Error:[/] {msg['detail']}")
+                    elif ev == "client_training":
+                        console.print(
+                            f"[bold cyan]Edge Clients self-training -> v{d.get('target_version')}[/] "
+                            f"(Flower FCIL, {fl_rounds} rounds). Live convergence table: Edge UI :8001/:8002/:8003"
+                        )
+                    elif ev == "round":
+                        console.print(
+                            f"  Round [bold]{d['epoch']:02d}/{d['total_epochs']:02d}[/] | "
+                            f"Client avg loss: [yellow]{d['loss']:.4f}[/] | "
+                            f"Gate check (Cloud, read-only): Base 4-Cls [green]{d['base_4cls_acc']:.2f}%[/] | "
+                            f"New Class [cyan]{d['new_cls_acc']:.2f}%[/]"
+                        )
+                    elif ev == "rollout":
+                        console.print(f"[bold cyan]Validation Gate PASSED -> auto rollout v{d.get('version')} to HEALTHY clients...[/]")
+                    elif ev == "done":
+                        final = d
+                    elif ev == "error":
+                        console.print(f"[bold red]Edge training pipeline error:[/] {msg.get('detail')}")
                         raise typer.Exit(code=1)
     except httpx.ConnectError:
         console.print(f"[bold red]Cannot connect to Cloud Server at {_server_url(server)}.[/]")
         raise typer.Exit(code=1)
 
-    if final_res:
-        passed = final_res["gate_passed"]
-        style = "green" if passed else "red"
-        merged = final_res.get("merged_incident_ids") or [final_res["incident_id"]]
-        merged_line = (
-            f"\nMerged Multi-Domain Incidents: [bold cyan]{', '.join(merged)}[/]"
-            if len(merged) > 1
-            else ""
-        )
-        participants = final_res.get("participating_clients") or []
-        part_line = (
-            f"\nMode: [bold]{final_res.get('retrain_mode', mode_norm)}[/] | Clients: [green]{', '.join(participants)}[/]"
-            if participants
-            else ""
-        )
-        console.print(
-            Panel(
-                f"Validation Gate: [bold {style}]{final_res['gate_details']}[/]\n"
-                f"Model Version: [bold]v{final_res['target_version']}[/] | Schema: {final_res['class_names']}{part_line}{merged_line}\n"
-                f"Checkpoint: [cyan]{final_res.get('checkpoint_path', '-')}[/]\n"
-                f"SHA-256: [dim]{final_res.get('checkpoint_sha256', '-')}[/]",
-                title="Pre-Release Validation Gate",
-                border_style=style,
-            )
-        )
-        if passed:
-            _hint(f"socctl deploy --version {final_res['target_version']} --only-healthy")
-
-
-@app.command("deploy")
-def deploy_model(
-    version: int = typer.Option(..., "--version", help="Model version to deploy (e.g. 2)"),
-    only_healthy: bool = typer.Option(True, "--only-healthy/--include-all", help="Skip AFFECTED_ISOLATED clients"),
-    server: Optional[str] = typer.Option(None, "--server"),
-):
-    """Targeted Rollout: push Model v(N) + Global Prototypes ONLY to HEALTHY clients + Federated Evaluation."""
-    with console.status(f"[bold cyan]Deploying Model v{version} (only_healthy={only_healthy})...[/]"):
-        res = _api_request(
-            "POST",
-            "/api/cli/deploy",
-            server=server,
-            json_body={"version": version, "only_healthy": only_healthy},
-            timeout=90.0,
-        )
-
+    if not final:
+        return
+    tr = final.get("train") or {}
+    passed = bool(tr.get("gate_passed"))
+    style = "green" if passed else "red"
+    participants = ", ".join(tr.get("participating_clients") or []) or "-"
+    merged = tr.get("merged_incident_ids") or [final.get("incident_id")]
     console.print(
         Panel(
-            f"Targeted Rollout Model [bold]v{res['version']}[/] | Schema: {res['class_names']}\n"
-            f"SHA-256: [dim]{res['sha256'][:24]}...[/]",
-            border_style="cyan",
+            f"Validation Gate: [bold {style}]{tr.get('gate_details', '-')}[/]\n"
+            f"Model: [bold]v{tr.get('target_version')}[/] | Schema: {tr.get('class_names')}\n"
+            f"Trained on Edge Clients: [green]{participants}[/] | Incidents covered: [cyan]{', '.join(merged)}[/]\n"
+            f"SHA-256: [dim]{tr.get('checkpoint_sha256') or '-'}[/]",
+            title="Edge Federated Training Result",
+            border_style=style,
         )
     )
-    for o in res["outcomes"]:
+    dep = final.get("deploy") or {}
+    for o in dep.get("outcomes", []):
         if o["action"] == "SKIP":
             console.print(f"  [bold yellow][SKIP][/] {o['client_id']} ({o['status']}) — {o['reason']}")
         elif o["action"] == "PUSH":
             console.print(
-                f"  [bold green][PUSH][/] {o['client_id']} ({o['domain']}, HEALTHY) -> "
-                f"[bold]v{o['model_version']}[/] | FedEval Acc: [green]{o.get('fedeval_accuracy', 0):.2f}%[/] | "
-                f"Macro F1: {o.get('fedeval_macro_f1', 0):.2f}% ({o.get('fedeval_num_graphs', 0)} local graphs, {o['transport']})"
+                f"  [bold green][UPDATED][/] {o['client_id']} ({o['domain']}) -> [bold]v{o['model_version']}[/] | "
+                f"FedEval Acc: [green]{(o.get('fedeval_accuracy') or 0):.2f}%[/] | "
+                f"Macro F1: {(o.get('fedeval_macro_f1') or 0):.2f}% ({o['transport']})"
             )
         else:
             console.print(f"  [bold red][FAIL][/] {o['client_id']} — {o['reason']}")
-
-    closed_incs = res.get("closed_incident_ids") or []
-    if closed_incs:
-        console.print(f"  [bold cyan]Incidents Covered & Marked DEPLOYED:[/] {', '.join(closed_incs)}")
-
-    skipped = [o["client_id"] for o in res["outcomes"] if o["action"] == "SKIP"]
+    skipped = [o["client_id"] for o in dep.get("outcomes", []) if o["action"] == "SKIP"]
     if skipped:
-        rec_cmds = " && ".join(f"socctl recover {cid}" for cid in skipped)
-        _hint(f"Test same Kali attack on HEALTHY clients (expect 200 OK!), then run: {rec_cmds}")
+        _hint(" && ".join(f"socctl recover {cid}" for cid in skipped) + "   (victim syncs to the newest version)")
+    elif passed:
+        _hint("socctl clients")
 
 
 @app.command("recover")

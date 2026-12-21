@@ -1,8 +1,9 @@
-"""Graph XAI Engine for BotnetGAT:
-- Edge_GradXInput (Pure model gradient x edge_attr attribution, <5ms CPU, 0 heuristics)
-- Pure_Attention_Rollout (100% GATv2 attention rollout for transparent ablation)
-- Hybrid_Rollout (35% GATv2 attention + 65% UNSW Normal baseline distance for OOD windows)
-- Dual-Objective GNNExplainer (Sufficiency + Necessity differentiable edge mask covering node_edge_mean & GATv2)
+"""Graph XAI Engine for BotnetGAT: exactly 2 method families.
+1. Attention Rollout (fast, live on the Edge for BOTH known attacks and OOD windows):
+   - Hybrid_Rollout (35% GATv2 attention + 65% UNSW Normal baseline distance) = the live explainer.
+   - Pure_Attention_Rollout (100% GATv2 attention) = transparent ablation in `socctl benchmark-xai`.
+2. Dual-Objective GNNExplainer (Sufficiency + Necessity edge mask covering node_edge_mean & GATv2):
+   slow (~1.5 s/graph), used for incident reports (blended with Hybrid_Rollout) and the benchmark.
 - Standard Yuan et al. (TPAMI 2022) / PyG Fidelity+ & Fidelity- evaluation + Subgraph-Only Privacy pruning.
 """
 from __future__ import annotations
@@ -127,49 +128,6 @@ def compute_attention_rollout(
     return compute_hybrid_rollout(model, graph, device=device)
 
 
-def compute_edge_grad_x_input(
-    model: BotnetGAT,
-    graph: Data,
-    target_cls: Optional[int] = None,
-    device: str | torch.device = "cpu",
-) -> Tuple[torch.Tensor, float]:
-    """Pure model-faithful Edge Gradient x Input attribution (|d logit_c / d edge_attr * edge_attr|).
-
-    Runs in ~4ms on 1-thread CPU with zero baseline heuristics: directly captures both
-    BotnetGAT's `node_edge_mean` aggregation and both GATv2Conv edge-conditioned attention layers.
-    """
-    model.eval()
-    t0 = time.perf_counter()
-    num_edges = graph.edge_index.size(1)
-    if num_edges == 0:
-        return torch.zeros(0), (time.perf_counter() - t0) * 1000.0
-
-    x = graph.x.detach().to(device)
-    ei = graph.edge_index.detach().to(device)
-    if graph.edge_attr is None or graph.edge_attr.numel() == 0:
-        return compute_pure_attention_rollout(model, graph, device=device)
-
-    batch_vec = torch.zeros(x.size(0), dtype=torch.long, device=device)
-    with torch.enable_grad():
-        ea = graph.edge_attr.detach().to(device).clone().requires_grad_(True)
-        out = model(x, ei, edge_attr=ea, batch=batch_vec)
-        if target_cls is None:
-            cls_idx = int(out.argmax(dim=-1).item())
-        else:
-            cls_idx = min(int(target_cls), out.size(-1) - 1)
-        grad_ea = torch.autograd.grad(
-            outputs=out[0, cls_idx],
-            inputs=ea,
-            retain_graph=False,
-            create_graph=False,
-        )[0]
-        raw_scores = (grad_ea * ea).abs().sum(dim=-1)
-        scores = _norm01(raw_scores.detach())
-
-    latency_ms = (time.perf_counter() - t0) * 1000.0
-    return scores.cpu(), latency_ms
-
-
 def compute_gnn_explainer(
     model: BotnetGAT,
     graph: Data,
@@ -256,16 +214,12 @@ def compute_hybrid_xai(
     is_ood: bool = False,
     device: str | torch.device = "cpu",
 ) -> Tuple[torch.Tensor, float]:
-    """High-fidelity incident explainer:
-    - In-Distribution (known class): Dual-Objective GNNExplainer (0.5) + Edge_GradXInput (0.5) [100% pure model].
-    - Out-of-Distribution (unknown class): Dual-Objective GNNExplainer (0.5) + Hybrid_Rollout (0.5) [baseline-anchored].
+    """High-fidelity incident explainer: Dual-Objective GNNExplainer (0.5) + Hybrid_Rollout (0.5).
+
+    GNNExplainer alone can collapse on live windows (few attack edges among many benign ones), so it is
+    always blended with Hybrid_Rollout. `is_ood` is kept for API compatibility (same blend either way).
     """
-    if is_ood:
-        fast_scores, lat_fast = compute_hybrid_rollout(model, graph, device=device)
-    else:
-        fast_scores, lat_fast = compute_edge_grad_x_input(
-            model, graph, target_cls=target_cls, device=device
-        )
+    fast_scores, lat_fast = compute_hybrid_rollout(model, graph, device=device)
     try:
         gnn_scores, lat_gnn = compute_gnn_explainer(
             model, graph, epochs=gnn_epochs, target_cls=target_cls, device=device
@@ -475,10 +429,6 @@ def benchmark_xai_with_threads(
         if method == "GNNExplainer":
             return compute_gnn_explainer(
                 model, graph, epochs=gnn_epochs, target_cls=target_cls, device=device
-            )
-        if method == "Edge_GradXInput":
-            return compute_edge_grad_x_input(
-                model, graph, target_cls=target_cls, device=device
             )
         if method == "Pure_Attention_Rollout":
             return compute_pure_attention_rollout(model, graph, device=device)

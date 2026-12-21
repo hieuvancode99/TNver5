@@ -17,6 +17,7 @@ from edge_client.iot_gateway import IoTGateway
 from edge_client.model_store import ThreadSafeModelStore
 from edge_client.replay_buffer import LocalGraphStore
 from shared.anonymizer import SubgraphAnonymizer, deserialize_graph
+from shared.config import CATEGORY_MAP
 from shared.flow_extractor import LiveFlowGraphExtractor
 from shared.schemas import (
     AlertTelemetryEvent,
@@ -28,7 +29,6 @@ from shared.schemas import (
     utc_now_iso,
 )
 from shared.xai_engine import (
-    compute_edge_grad_x_input,
     compute_hybrid_rollout,
     compute_hybrid_xai,
     eval_subgraph_metrics,
@@ -123,6 +123,24 @@ class DefenseWorker:
             snap.model, graph, device=self.model_store.device
         )
 
+        # L3/L4 Signature Trust: the Scapy sniffer's packet-counting rule has already
+        # confirmed a Base-class attack (DoS / DDoS / Reconnaissance) for this window.
+        # A sparse / low-density flood can push the window just outside the strict
+        # Dual-Space OOD radius and get mislabeled Unknown_OOD, so we trust the rule and
+        # treat it as In-Distribution. L7 attacks (injection, Slowloris, ...) carry no
+        # such signature and still flow through the OOD -> Incident path unchanged.
+        sig_class = getattr(graph, "l34_sig_class", None)
+        if sig_class in CATEGORY_MAP and sig_class != "Normal" and (
+            ood_ctx.is_ood or pred_name == "Normal"
+        ):
+            pred_id = CATEGORY_MAP[sig_class]
+            pred_name = sig_class
+            confidence = max(confidence, 0.90)
+            ood_ctx.is_ood = False
+            ood_ctx.nearest_class_id = pred_id
+            ood_ctx.nearest_class_name = sig_class
+            ood_ctx.ood_reason = f"l34_signature_trusted({sig_class})"
+
         # Case 1: Unknown Out-of-Distribution traffic -> DO NOT auto-mitigate!
         # Record OOD + prune Subgraph-Only Privacy sample for potential Incident Report
         if ood_ctx.is_ood:
@@ -203,9 +221,10 @@ class DefenseWorker:
 
         # Case 2: In-Distribution Known Attack (pred != Normal) -> Activate Surgical Active Mitigation!
         if pred_name != "Normal":
-            # In-Distribution known attack: use 100% pure model Edge_GradXInput attribution (<5ms CPU)
-            edge_scores, lat_ms = compute_edge_grad_x_input(
-                snap.model, graph, target_cls=pred_id, device=self.model_store.device
+            # In-Distribution known attack: same fast Hybrid_Rollout as OOD windows (~4 ms CPU).
+            # (Gradient x Input put ~0% of the score on the real attacker in live windows.)
+            edge_scores, lat_ms = compute_hybrid_rollout(
+                snap.model, graph, device=self.model_store.device
             )
             attacker_ips = extract_top_source_ips(
                 graph, edge_scores, top_k=2, exclude_prefixes=("10.0.",)
@@ -229,7 +248,7 @@ class DefenseWorker:
                 graph,
                 edge_scores,
                 metrics,
-                method="Edge_GradXInput",
+                method="Hybrid_Rollout",
                 latency_ms=lat_ms,
                 predicted_class=pred_name,
                 confidence=confidence,
@@ -242,7 +261,7 @@ class DefenseWorker:
                 graph,
                 edge_scores,
                 metrics,
-                method="Edge_GradXInput",
+                method="Hybrid_Rollout",
                 latency_ms=lat_ms,
                 predicted_class=pred_name,
                 confidence=confidence,

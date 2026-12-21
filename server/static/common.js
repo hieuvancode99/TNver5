@@ -5,7 +5,7 @@ const TN5 = (() => {
     { path: "/xai", label: "Multi-Domain XAI", tag: "RO", pillClass: "ro" },
     { path: "/privacy", label: "Privacy", tag: "RO", pillClass: "ro" },
     { path: "/incidents", label: "Incidents & RCA", tag: "RO", pillClass: "ro" },
-    { path: "/retrain", label: "Retrain Studio", tag: "TRAIN", pillClass: "studio" },
+    { path: "/retrain", label: "Sự cố & Gán nhãn", tag: "LABEL", pillClass: "studio" },
     { path: "/fl", label: "Flower FL", tag: "RO", pillClass: "ro" },
     { path: "/benchmark", label: "XAI Benchmark", tag: "RO", pillClass: "ro" },
   ];
@@ -39,7 +39,7 @@ const TN5 = (() => {
           </a>`
           )
           .join("")}
-        <div class="nav-section-label">Mô hình</div>
+        <div class="nav-section-label">Phân tích</div>
         ${PAGES.filter((p) => p.path === "/retrain")
           .map(
             (p) => `
@@ -314,7 +314,7 @@ const TN5 = (() => {
               <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="20" fill="rgba(239,68,68,0.20)" stroke="rgba(239,68,68,0.55)" stroke-width="1.5"/>
               <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="12" fill="#ef4444" stroke="#fee2e2" stroke-width="2"/>
               <text x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800">!</text>
-              <text x="${p.x.toFixed(1)}" y="${(p.y - 24).toFixed(1)}" text-anchor="middle" fill="#fca5a5" font-size="9" font-weight="800">NGUỒN TẤN CÔNG</text>
+              <text x="${p.x.toFixed(1)}" y="${(p.y - 24).toFixed(1)}" text-anchor="middle" fill="#fca5a5" font-size="9" font-weight="800">${esc(String(n.role_label || "Nguồn tấn công").toUpperCase())}</text>
               <text x="${p.x.toFixed(1)}" y="${(p.y + 32).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="Consolas,monospace">${esc(n.id)}</text>
             </g>`;
         }

@@ -65,7 +65,14 @@ async def client_heartbeat(client_id: str, payload: ClientHeartbeatPayload, requ
     st = request.app.state.server_state
     client_info = st.registry.update_heartbeat(payload)
     await st.ws.broadcast_dashboard("client_heartbeat", client_info)
-    return {"ok": True}
+    # Tell the Edge the newest published global version so a HEALTHY client that missed a
+    # rollout (offline / reconnecting) automatically pulls the latest weights by itself.
+    latest_mv = st.get_latest_model_version()
+    return {
+        "ok": True,
+        "latest_model_version": int(latest_mv.version),
+        "sync_allowed": not st.is_auto_train_running(),
+    }
 
 
 @router.post("/api/clients/{client_id}/prototypes")

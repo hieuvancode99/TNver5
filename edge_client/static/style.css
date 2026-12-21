@@ -66,3 +66,12 @@ tr.row-ood td { background:rgba(245,158,11,0.08); }
 .btn-unblock:hover { background:#f59e0b; color:#1f1300; }
 .btn-unblock-all { padding:5px 12px; border-radius:7px; border:1px solid rgba(251,191,36,0.75); background:rgba(245,158,11,0.24); color:#fef3c7; font-size:12px; font-weight:700; cursor:pointer; transition:all 0.15s; }
 .btn-unblock-all:hover { background:#fbbf24; color:#1f1300; }
+
+/* Local training & convergence table */
+.train-info { background:#080d1a; border:1px solid #1e293b; border-radius:8px; padding:8px 12px; margin-bottom:10px; line-height:1.6; }
+.train-info strong { color:#e2e8f0; }
+.train-updates { margin-top:10px; font-size:12px; color:var(--muted); line-height:1.7; }
+.train-updates .upd { display:inline-block; margin-right:10px; }
+.delta-down { color:#86efac; }
+.delta-up { color:#fca5a5; }
+tr.round-start td { border-top:1px solid rgba(56,189,248,0.35); }

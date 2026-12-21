@@ -80,6 +80,34 @@
         </div>
       </div>
     </section>
+
+    <section class="card mt-16" id="card-training">
+      <div class="card-head">
+        <h3>Huấn luyện cục bộ &amp; Bảng hội tụ</h3>
+        <span id="train-status-badge" class="badge cyan">Chờ trọng số mới</span>
+      </div>
+      <div id="train-session-info" class="muted train-info">
+        Client tự train khi Cloud gán nhãn sự cố và gửi trọng số mới. Dữ liệu train không rời khỏi Edge.
+      </div>
+      <div style="max-height:300px;overflow-y:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Bước</th>
+              <th>Vòng FL</th>
+              <th>Epoch</th>
+              <th>Loss</th>
+              <th>Δ Loss</th>
+              <th>Acc train</th>
+              <th>Acc test cục bộ</th>
+              <th>Acc lớp mới (train)</th>
+            </tr>
+          </thead>
+          <tbody id="train-body"></tbody>
+        </table>
+      </div>
+      <div id="train-updates" class="train-updates"></div>
+    </section>
   </div>
   <script src="/static/app.js"></script>
 </body>

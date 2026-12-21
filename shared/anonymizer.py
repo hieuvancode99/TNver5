@@ -174,24 +174,52 @@ class SubgraphAnonymizer:
                 }
             )
 
-        agg_links.sort(key=lambda item: (item["is_important"], item["importance"], item["flow_count"]), reverse=True)
+        # Rank by total attribution mass of the directed link (sum over its parallel flows), then by
+        # peak score. `node_edge_mean` splits a node's gradient over its parallel flows, so a 14-flow
+        # attacker link must not lose to a single flow only because its per-flow score is diluted.
+        agg_links.sort(
+            key=lambda item: (
+                item["is_important"],
+                round(item["mean_imp"] * item["flow_count"], 6),
+                item["importance"],
+                item["flow_count"],
+            ),
+            reverse=True,
+        )
         # Ensure at least the top link is marked important if all fell slightly under threshold
         if agg_links and not any(l["is_important"] for l in agg_links):
             agg_links[0]["is_important"] = True
         # Keep top <=3 suspect attack links so SVG stays clean and legible
         imp_selected = [l for l in agg_links if l["is_important"]][:3]
 
-        # Identify a SINGLE primary target hub: prefer the destination receiving the most
-        # XAI-important traffic (breaking ties by total in-degree), falling back to global argmax.
+        # A "Normal" verdict has no attacker: important links only show what supports "Normal".
+        cls_raw = str(predicted_class or "")
+        is_benign_verdict = cls_raw.strip().lower() == "normal"
+
+        # Identify a SINGLE primary target hub.
+        # 1. The local IoT Gateway (`<subnet>.1`, e.g. 10.0.1.1) when it touches an important link,
+        #    so egress traffic (Gateway -> outside) never paints the Gateway as the attack source.
+        # 2. Otherwise the destination receiving the most XAI-important traffic (tie: in-degree).
+        # 3. Fallback: the node with the largest in-degree.
+        def _is_local_gateway(n_i: int) -> bool:
+            ip = str(raw_ips[n_i]) if n_i < len(raw_ips) else ""
+            return bool(re.fullmatch(r"10\.0\.\d{1,3}\.1", ip))
+
+        gw_touch: Dict[int, float] = {}
         imp_dst_stats: Dict[int, List[float]] = {}
         for lk in imp_selected:
             if lk["s_i"] == lk["d_i"]:
                 continue
+            for end_i in (lk["s_i"], lk["d_i"]):
+                if _is_local_gateway(end_i):
+                    gw_touch[end_i] = gw_touch.get(end_i, 0.0) + float(lk["flow_count"])
             d_i = lk["d_i"]
             st = imp_dst_stats.setdefault(d_i, [0.0, 0.0, float(in_counts[d_i])])
             st[0] += float(lk["importance"]) * float(lk["flow_count"])
             st[1] += float(lk["flow_count"])
-        if imp_dst_stats:
+        if gw_touch:
+            hub_idx = max(gw_touch.keys(), key=lambda n: (gw_touch[n], float(in_counts[n])))
+        elif imp_dst_stats:
             hub_idx = max(
                 imp_dst_stats.keys(),
                 key=lambda d: (imp_dst_stats[d][0], imp_dst_stats[d][2]),
@@ -216,6 +244,7 @@ class SubgraphAnonymizer:
 
         node_importance = np.zeros(num_nodes, dtype=float)
         suspect_nodes = set()
+        suspect_recv_nodes = set()  # remote peers that the Gateway itself sends important traffic to
         used_nodes = set()
         edges_out: List[AnonymizedEdge] = []
 
@@ -226,8 +255,11 @@ class SubgraphAnonymizer:
             used_nodes.add(d_i)
             node_importance[s_i] = max(node_importance[s_i], lk["importance"])
             node_importance[d_i] = max(node_importance[d_i], lk["importance"])
-            if lk["is_important"] and s_i != hub_idx:
-                suspect_nodes.add(s_i)
+            if lk["is_important"] and not is_benign_verdict:
+                if s_i != hub_idx:
+                    suspect_nodes.add(s_i)
+                elif d_i != hub_idx:
+                    suspect_recv_nodes.add(d_i)
             edges_out.append(
                 AnonymizedEdge(
                     source=hashed_ids[s_i],
@@ -253,6 +285,9 @@ class SubgraphAnonymizer:
             elif n_i in suspect_nodes:
                 role = "suspect_src"
                 role_label = "Nguồn tấn công"
+            elif n_i in suspect_recv_nodes:
+                role = "suspect_src"
+                role_label = "Nút nghi vấn"
             else:
                 role = "peer"
                 role_label = "Cảm biến nền"
@@ -314,36 +349,63 @@ class SubgraphAnonymizer:
         # Build concise Vietnamese human-readable explanation sentence
         imp_links = [lk for lk in selected_links if lk["is_important"]]
         top_lk = imp_links[0] if imp_links else (selected_links[0] if selected_links else None)
-        explanation_vi = ""
+        explanation_vi = "Cửa sổ không có luồng nào để giải thích." if num_nodes > 0 else ""
         if top_lk is not None:
-            src_node = next((n for n in nodes_out if n.id == hashed_ids[top_lk["s_i"]]), None)
-            dst_node = next((n for n in nodes_out if n.id == hashed_ids[top_lk["d_i"]]), None)
-            src_name = (
-                f"{src_node.display_label} ({src_node.id})"
-                if (include_local_masked_ip and src_node and src_node.display_label)
-                else (src_node.id if src_node else hashed_ids[top_lk["s_i"]])
-            )
-            dst_name = (
-                dst_node.display_label
-                if (include_local_masked_ip and dst_node and dst_node.display_label)
-                else (
-                    f"Gateway đích ({dst_node.id})"
-                    if (dst_node and dst_node.role == "target_hub")
-                    else f"nút đích ({dst_node.id if dst_node else hashed_ids[top_lk['d_i']]})"
-                )
-            )
-            cls_txt = predicted_class or "Bất thường"
-            conf_txt = f" ({confidence * 100:.1f}%)" if confidence > 0 else ""
+            nodes_by_id = {n.id: n for n in nodes_out}
+
+            def _node_name(n_i: int) -> str:
+                node = nodes_by_id.get(hashed_ids[n_i])
+                if node is None:
+                    return f"nút {hashed_ids[n_i]}"
+                if node.role == "target_hub":
+                    if include_local_masked_ip and node.display_label:
+                        return f"{node.display_label} ({node.id})"
+                    return f"Gateway đích ({node.id})"
+                if include_local_masked_ip and node.display_label:
+                    return f"nút {node.display_label} ({node.id})"
+                return f"nút {node.id}"
+
+            # Softmax probability in [0, 1]; tolerate callers passing a percentage (e.g. 98.0).
+            conf = float(confidence or 0.0)
+            if conf > 1.0:
+                conf = conf / 100.0 if conf <= 100.0 else 1.0
+            conf = max(0.0, min(1.0, conf))
+            conf_txt = f" ({conf * 100:.1f}%)" if conf > 0 else ""
+
+            n_flow = int(top_lk["flow_count"])
+            flow_txt = f"{n_flow} luồng {top_lk['protocol']} (điểm XAI {top_lk['importance']:.2f})"
+            if top_lk["s_i"] == top_lk["d_i"]:
+                link_txt = f"{_node_name(top_lk['s_i'])} tự gửi {flow_txt} tới chính nó (vòng lặp nội bộ)"
+            else:
+                link_txt = f"{_node_name(top_lk['s_i'])} gửi {flow_txt} tới {_node_name(top_lk['d_i'])}"
             feat_txt = (
                 ", ".join(f"{f['label_vi']} ({f['score_text']})" for f in top_features[:2])
                 if top_features
-                else "mẫu lưu lượng bất thường"
+                else "chưa đủ đặc trưng để so sánh với lưu lượng nền"
             )
-            explanation_vi = (
-                f"BotnetGAT nhận diện {cls_txt}{conf_txt} vì nút {src_name} gửi "
-                f"{top_lk['flow_count']} luồng {top_lk['protocol']} trọng yếu (điểm XAI {top_lk['importance']:.2f}) "
-                f"tới {dst_name}; đặc trưng nổi bật: {feat_txt}."
-            )
+
+            if is_benign_verdict:
+                explanation_vi = (
+                    f"BotnetGAT đánh giá cửa sổ là Normal{conf_txt}, không có nguồn tấn công. "
+                    f"Luồng ảnh hưởng nhiều nhất tới quyết định: {link_txt}."
+                )
+            elif cls_raw == "Unknown_OOD":
+                # Softmax over KNOWN classes is not a confidence for an unknown attack: no percentage.
+                explanation_vi = (
+                    f"Phát hiện lưu lượng lạ (Unknown_OOD): không khớp lớp nào BotnetGAT đã học, "
+                    f"chưa tự chặn. Nghi vấn chính: {link_txt}; đặc trưng nổi bật: {feat_txt}."
+                )
+            elif cls_raw.startswith("Sự cố"):
+                explanation_vi = (
+                    f"{cls_raw} (chưa có nhãn, cần SOC gán nhãn): {link_txt}; "
+                    f"đặc trưng nổi bật: {feat_txt}."
+                )
+            else:
+                cls_txt = cls_raw or "Bất thường"
+                explanation_vi = (
+                    f"BotnetGAT nhận diện {cls_txt}{conf_txt} vì {link_txt}; "
+                    f"đặc trưng nổi bật: {feat_txt}."
+                )
 
         return AnonymizedSubgraph(
             nodes=nodes_out,

@@ -24,7 +24,7 @@
           <div id="chart-gnn" class="svg-box" style="height:260px"></div>
         </div>
         <div class="card">
-          <div class="card-title"><span>Độ trễ Edge_GradXInput (ms)</span></div>
+          <div class="card-title"><span>Độ trễ Hybrid_Rollout (ms)</span></div>
           <div id="chart-att" class="svg-box" style="height:260px"></div>
         </div>
       </section>
@@ -116,12 +116,10 @@
       document.getElementById("batch-badge").textContent = d.latest_batch_id ? `Batch: ${d.latest_batch_id}` : "Chưa có benchmark";
       const rows = (d.latest_rows || []).slice().sort((a, b) => a.client_id.localeCompare(b.client_id));
       renderGroupedBar("chart-gnn", rows.filter((r) => r.method === "GNNExplainer"));
-      const fastRows = rows.filter((r) => r.method === "Edge_GradXInput");
-      renderGroupedBar("chart-att", fastRows.length ? fastRows : rows.filter((r) => r.method === "Hybrid_Rollout" || r.method === "Attention_Rollout"));
+      renderGroupedBar("chart-att", rows.filter((r) => r.method === "Hybrid_Rollout" || r.method === "Attention_Rollout"));
 
       const methodBadge = (m) => {
         if (m === "GNNExplainer") return "purple";
-        if (m === "Edge_GradXInput") return "green";
         if (m === "Pure_Attention_Rollout") return "amber";
         return "cyan";
       };

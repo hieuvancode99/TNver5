@@ -37,6 +37,7 @@ class EdgeFlowerClient(fl.client.NumPyClient):
         graph_store: LocalGraphStore,
         health_monitor: EdgeHealthMonitor,
         on_model_updated: Optional[Callable[[int, List[str], float], None]] = None,
+        on_train_progress: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> None:
         self.client_id = client_id
         self.domain = domain
@@ -44,10 +45,39 @@ class EdgeFlowerClient(fl.client.NumPyClient):
         self.graph_store = graph_store
         self.health_monitor = health_monitor
         self.on_model_updated = on_model_updated
+        # Local convergence telemetry (loss / accuracy per local epoch) for the Edge UI table
+        self.on_train_progress = on_train_progress
         # Cached Round-1 pre-expansion teacher & weight anchor for Federated FCIL LwF
         self._fcil_anchor_key: Optional[Tuple[int, int]] = None
         self._fcil_teacher: Optional[BotnetGAT] = None
         self._fcil_anchor_state: Optional[Dict[str, torch.Tensor]] = None
+
+    def _emit_progress(self, event: str, **data: Any) -> None:
+        if self.on_train_progress is None:
+            return
+        try:
+            self.on_train_progress({"event": event, "client_id": self.client_id, **data})
+        except Exception:
+            logger.debug("[%s] train progress callback failed", self.client_id, exc_info=True)
+
+    @torch.no_grad()
+    def _local_test_accuracy(self, model: BotnetGAT) -> Optional[float]:
+        """Accuracy on this client's own held-out local test split (never leaves the Edge)."""
+        test_graphs = [strip_to_core_data(g) for g in self.graph_store.test_graphs]
+        if not test_graphs:
+            return None
+        was_training = model.training
+        model.eval()
+        correct = 0
+        total = 0
+        for batch in DataLoader(test_graphs, batch_size=64, shuffle=False):
+            batch = batch.to(self.model_store.device)
+            pred = model(batch.x, batch.edge_index, batch.edge_attr, batch.batch).argmax(dim=-1)
+            correct += int((pred == batch.y).sum().item())
+            total += int(batch.y.numel())
+        if was_training:
+            model.train()
+        return round(100.0 * correct / max(1, total), 2)
 
     def get_properties(self, config: Dict[str, Any]) -> Dict[str, Any]:
         snap = self.model_store.get_snapshot()
@@ -96,11 +126,25 @@ class EdgeFlowerClient(fl.client.NumPyClient):
         optimizer = torch.optim.AdamW(train_model.parameters(), lr=lr, weight_decay=1e-4)
         criterion = nn.CrossEntropyLoss()
 
+        server_round = int(config.get("server_round", 1))
+        self._emit_progress(
+            "round_start",
+            mode="fedavg",
+            version_from=int(self.model_store.version),
+            version_to=version,
+            class_names=list(class_names),
+            target_class=None,
+            role="peer",
+            server_round=server_round,
+            total_rounds=int(config.get("total_rounds", 0) or 0),
+            local_epochs=local_epochs,
+        )
         total_loss = 0.0
         total_samples = 0
-        for _ in range(local_epochs):
+        for ep_i in range(local_epochs):
             epoch_loss = 0.0
             n_graphs = 0
+            n_correct = 0
             for batch in loader:
                 batch = batch.to(self.model_store.device)
                 optimizer.zero_grad()
@@ -110,8 +154,23 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                 optimizer.step()
                 epoch_loss += float(loss.item()) * batch.num_graphs
                 n_graphs += batch.num_graphs
+                n_correct += int((out.detach().argmax(dim=-1) == batch.y).sum().item())
             total_loss = epoch_loss / max(1, n_graphs)
             total_samples = n_graphs
+            self._emit_progress(
+                "epoch",
+                mode="fedavg",
+                version_to=version,
+                server_round=server_round,
+                epoch=ep_i + 1,
+                local_epochs=local_epochs,
+                loss=round(float(total_loss), 4),
+                train_acc=round(100.0 * n_correct / max(1, n_graphs), 2),
+                test_acc=self._local_test_accuracy(train_model),
+                new_cls_acc=None,
+                samples=int(n_graphs),
+            )
+        self._emit_progress("round_done", mode="fedavg", version_to=version, server_round=server_round)
 
         updated_weights = train_model.get_numpy_weights()
         return (
@@ -257,12 +316,30 @@ class EdgeFlowerClient(fl.client.NumPyClient):
         # dangerously fire on an unseen FCIL class!
         freeze_unseen = bool(unseen_classes) and (server_round == 1)
 
+        target_name = class_names[target_cls_id] if 0 <= target_cls_id < len(class_names) else str(target_cls_id)
+        self._emit_progress(
+            "round_start",
+            mode="fcil",
+            version_from=int(self.model_store.version),
+            version_to=version,
+            class_names=list(class_names),
+            target_class=target_name,
+            role="victim" if has_new_class else "peer",
+            server_round=server_round,
+            total_rounds=total_rounds,
+            local_epochs=local_epochs,
+            incident_id=str(config.get("incident_id", "")),
+        )
+
         total_loss = 0.0
         total_samples = 0
         train_model.train()
-        for _ in range(local_epochs):
+        for ep_i in range(local_epochs):
             epoch_loss = 0.0
             n_graphs = 0
+            n_correct = 0
+            n_new = 0
+            n_new_correct = 0
             for batch in loader:
                 batch = batch.to(device)
                 optimizer.zero_grad()
@@ -283,6 +360,17 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                     fp_margin_loss = torch.relu(unseen_logits - true_logits).mean()
                 else:
                     fp_margin_loss = torch.tensor(0.0, device=device)
+
+                # New-class logit suppression on OLD-class local samples (all clients, every round):
+                # keep logit_new <= logit_true - margin so the freshly learned row cannot steal base
+                # traffic (e.g. Reconnaissance -> BruteForce). Pure local loss, no Cloud calibration.
+                old_rows_mask = batch.y < old_num_classes
+                if num_classes > old_num_classes and old_rows_mask.any():
+                    true_old = out[old_rows_mask].gather(1, batch.y[old_rows_mask].view(-1, 1))
+                    new_logits = out[old_rows_mask, old_num_classes:]
+                    new_sup_loss = torch.relu(new_logits - true_old + 1.0).mean()
+                else:
+                    new_sup_loss = torch.tensor(0.0, device=device)
 
                 # LwF Knowledge Distillation on pre-existing classes (< old_num_classes)
                 with torch.no_grad():
@@ -314,7 +402,7 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                     elif pname in anchor_state and param.shape == anchor_state[pname].shape:
                         reg_loss = reg_loss + 1.2 * ((param - anchor_state[pname]) ** 2).mean()
 
-                loss = ce_loss + 0.35 * fp_margin_loss + 2.0 * kd_loss + 0.5 * reg_loss
+                loss = ce_loss + 0.35 * fp_margin_loss + 0.5 * new_sup_loss + 2.0 * kd_loss + 0.5 * reg_loss
                 loss.backward()
 
                 if freeze_unseen:
@@ -327,9 +415,30 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                 optimizer.step()
                 epoch_loss += float(ce_loss.item()) * batch.num_graphs
                 n_graphs += batch.num_graphs
+                pred = out.detach().argmax(dim=-1)
+                n_correct += int((pred == batch.y).sum().item())
+                new_mask = batch.y == target_cls_id
+                n_new += int(new_mask.sum().item())
+                n_new_correct += int((pred[new_mask] == target_cls_id).sum().item())
 
             total_loss = epoch_loss / max(1, n_graphs)
             total_samples = n_graphs
+            self._emit_progress(
+                "epoch",
+                mode="fcil",
+                version_to=version,
+                server_round=server_round,
+                epoch=ep_i + 1,
+                local_epochs=local_epochs,
+                loss=round(float(total_loss), 4),
+                train_acc=round(100.0 * n_correct / max(1, n_graphs), 2),
+                test_acc=self._local_test_accuracy(train_model),
+                new_cls_acc=(round(100.0 * n_new_correct / n_new, 2) if n_new > 0 else None),
+                samples=int(n_graphs),
+            )
+        self._emit_progress(
+            "round_done", mode="fcil", version_to=version, server_round=server_round, total_rounds=total_rounds
+        )
 
         updated_weights = train_model.get_numpy_weights()
         return (

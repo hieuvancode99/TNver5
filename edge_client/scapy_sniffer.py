@@ -127,7 +127,13 @@ class OptionalScapySniffer:
             sniffer = AsyncSniffer(**kwargs)
             sniffer.start()
             if getattr(sniffer, "thread", None) is not None:
-                sniffer.thread.daemon = True
+                try:
+                    sniffer.thread.daemon = True
+                except RuntimeError:
+                    # Thread already started (benign race): daemon flag can't be
+                    # changed on a live thread. We stop() the sniffer explicitly on
+                    # teardown, so leaving it non-daemon is harmless.
+                    pass
 
             # Wait briefly for Scapy's capture loop to actually bind pcap/Npcap
             if not started_evt.wait(timeout=1.5) or not getattr(sniffer, "running", False):

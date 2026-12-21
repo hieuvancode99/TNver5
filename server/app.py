@@ -1,11 +1,13 @@
-"""TNver5 Cloud Monitoring & Retraining Server (:8000 FastAPI + :8080 Flower gRPC + PostgreSQL 16).
+"""TNver5 Cloud Monitoring Server (:8000 FastAPI + :8080 Flower gRPC + PostgreSQL 16).
+
+The Cloud investigates & labels incidents only; all model training runs on the Edge Clients.
 
 Hosts 7 Microservice-Style Console Pages:
   - /fleet      (Read-Only: 3-Domain Fleet Health, Gateway Telemetry & Live Alerts)
   - /xai        (Read-Only: Multi-Domain XAI Subgraph Viewer)
   - /privacy    (Read-Only: Cross-Domain Privacy Boundary & Subgraph-Only Audit)
   - /incidents  (Read-Only: Incident RCA, Feature Z-Scores & MITRE ATT&CK Matches)
-  - /retrain    (Interactive Studio: Label -> PyTorch Retrain Live Chart -> Targeted Rollout -> Recover)
+  - /retrain    (Interactive: Investigate incident RCA/XAI/MITRE -> Label -> Edge Clients self-train -> auto rollout -> Recover)
   - /fl         (Read-Only: Flower gRPC :8080, FedAvg Rounds & Model Lineage)
   - /benchmark  (Read-Only: M10 XAI Fidelity/Sparsity/HitRate & Edge-vs-Cloud Latency)
 """
@@ -62,7 +64,7 @@ def create_server_app(state: Optional[ServerState] = None) -> FastAPI:
             srv_state.stop()
 
     app = FastAPI(
-        title="TNver5 Cloud Monitoring & Retraining Server (M10 Federated GAT + Graph XAI)",
+        title="TNver5 Cloud Monitoring & Labeling Server (M10 Federated GAT + Graph XAI)",
         lifespan=lifespan,
     )
     app.state.server_state = srv_state

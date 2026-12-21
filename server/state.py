@@ -1,4 +1,8 @@
-"""Central Cloud Monitoring & Retraining Server State & Service Orchestrator."""
+"""Central Cloud Monitoring Server State & Service Orchestrator.
+
+The Cloud investigates incidents and assigns labels only. Model training runs 100% on the Edge
+Clients (Flower Federated FCIL); the Cloud aggregates, validates and rolls out the new version.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -122,6 +126,9 @@ class ServerState:
         self._active_mode: str = "MODE_1_NORMAL_FL"
         self._retrain_in_progress: bool = False
         self._live_retrain_progress: Optional[Dict[str, Any]] = None
+        # Automatic pipeline triggered by labeling: Label (Cloud) -> Edge Clients train locally
+        # (Flower FCIL) -> Validation Gate -> automatic rollout of the newest version.
+        self._auto_train_job: Optional[Dict[str, Any]] = None
 
         self._ensure_base_model_version()
 
@@ -231,6 +238,7 @@ class ServerState:
             "open_incidents": open_inc,
             "retrain_in_progress": self._retrain_in_progress,
             "live_retrain_progress": self._live_retrain_progress,
+            "auto_train_job": self._auto_train_job,
             "privacy_summary": {
                 "total_transfers_audited": len(audit_rows),
                 "total_raw_ips_leaked": total_raw_ip_leaks,
@@ -553,10 +561,16 @@ class ServerState:
     ) -> RetrainResult:
         with self._lock:
             if self._retrain_in_progress:
-                raise RuntimeError("A server retraining job is already running.")
+                raise RuntimeError("Các Edge Client đang tự train cho một nhãn khác, hãy chờ phiên đó hoàn tất.")
             self._retrain_in_progress = True
 
         try:
+            # Training runs ONLY on the Edge Clients: no Flower gRPC -> nobody can train.
+            if not (self.enable_flower and self.flower.running):
+                raise RuntimeError(
+                    "Huấn luyện chỉ chạy trên Edge Client qua Flower gRPC, nhưng Flower chưa chạy "
+                    "trên Server (Cloud không tự train)."
+                )
             inc = self.get_incident(incident_id, include_graphs=True)
             resolved_inc_id = inc["incident_id"]
             if not inc.get("assigned_label"):
@@ -646,43 +660,12 @@ class ServerState:
             victim_client_ids = sorted(
                 {str(inc["client_id"])} | {str(s_inc["client_id"]) for s_inc in sibling_incs}
             )
-            use_federated = (
-                req.retrain_mode == "federated"
-                and self.enable_flower
-                and self.flower.running
-            )
-            fl_records: List[FLRoundRecord] = []
 
-            if use_federated:
-                base_train, base_val = self.retrainer._load_base_replay()
-                prior_store = self.retrainer._load_incident_replay_store()
-                result, global_proto_dict, fl_records, updated_prior_store = (
-                    self.flower.run_fcil_retrain_rounds(
-                        incident_id=resolved_inc_id,
-                        run_id=run_id,
-                        current_checkpoint_path=Path(latest_mv.checkpoint_path),
-                        current_class_names=cur_classes,
-                        current_mitigation_families=cur_mit_fams,
-                        target_version=target_version,
-                        assigned_label=str(inc["assigned_label"]),
-                        label_mode=str(inc.get("label_mode") or "NEW_CLASS"),
-                        mitigation_family=str(inc.get("mitigation_family") or "generic"),
-                        victim_client_ids=victim_client_ids,
-                        anonymized_graphs=serialized_graphs,
-                        base_train=base_train,
-                        base_val=base_val,
-                        prior_store=prior_store,
-                        fl_rounds=req.fl_rounds,
-                        epochs=req.epochs,
-                        backbone_lr=req.backbone_lr,
-                        head_lr=req.head_lr,
-                        on_epoch=_handle_epoch,
-                    )
-                )
-                if result.gate_passed:
-                    self.retrainer._save_incident_replay_store(updated_prior_store)
-            else:
-                result, global_proto_dict = self.retrainer.retrain_for_incident(
+            # Pure Federated FCIL: Edge Clients train locally, Cloud only aggregates + validates.
+            base_train, base_val = self.retrainer._load_base_replay()
+            prior_store = self.retrainer._load_incident_replay_store()
+            result, global_proto_dict, fl_records, updated_prior_store = (
+                self.flower.run_fcil_retrain_rounds(
                     incident_id=resolved_inc_id,
                     run_id=run_id,
                     current_checkpoint_path=Path(latest_mv.checkpoint_path),
@@ -692,12 +675,20 @@ class ServerState:
                     assigned_label=str(inc["assigned_label"]),
                     label_mode=str(inc.get("label_mode") or "NEW_CLASS"),
                     mitigation_family=str(inc.get("mitigation_family") or "generic"),
+                    victim_client_ids=victim_client_ids,
                     anonymized_graphs=serialized_graphs,
+                    base_train=base_train,
+                    base_val=base_val,
+                    prior_store=prior_store,
+                    fl_rounds=req.fl_rounds,
                     epochs=req.epochs,
                     backbone_lr=req.backbone_lr,
                     head_lr=req.head_lr,
                     on_epoch=_handle_epoch,
                 )
+            )
+            if result.gate_passed:
+                self.retrainer._save_incident_replay_store(updated_prior_store)
             result.merged_incident_ids = merged_inc_ids
             if len(merged_inc_ids) > 1:
                 result.gate_details = (
@@ -726,8 +717,7 @@ class ServerState:
                     new_mit_fams[str(inc["assigned_label"])] = str(
                         inc.get("mitigation_family") or "generic"
                     )
-                    prefix = "FEDERATED_FCIL" if result.retrain_mode == "federated" else "SERVER_RETRAIN"
-                    origin_tag = f"{prefix}:{','.join(merged_inc_ids)}"[:64]
+                    origin_tag = f"FEDERATED_FCIL:{','.join(merged_inc_ids)}"[:64]
                     s.add(
                         ModelVersionRecord(
                             version=target_version,
@@ -829,6 +819,88 @@ class ServerState:
                     }
                 )
             return out
+
+    # --- Automatic pipeline: Label (Cloud) -> Edge Clients self-train -> auto rollout ---
+
+    def is_auto_train_running(self) -> bool:
+        job = self._auto_train_job or {}
+        return bool(self._retrain_in_progress or job.get("status") in ("CLIENT_TRAINING", "ROLLOUT"))
+
+    def _update_auto_job(self, **fields: Any) -> Dict[str, Any]:
+        job = dict(self._auto_train_job or {})
+        job.update(fields)
+        self._auto_train_job = job
+        self.ws.broadcast_from_thread("auto_train_update", job)
+        return job
+
+    async def run_auto_train_pipeline(
+        self,
+        incident_id: str,
+        train_req: Optional[RetrainRequest] = None,
+        on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None,
+    ) -> Dict[str, Any]:
+        """After an incident is labeled: push the new (expanded) weights to the Edge Clients,
+        let them train locally (Flower FCIL), validate the aggregate on the Cloud (read-only) and
+        automatically roll the newest version out to every HEALTHY client.
+        """
+        req = train_req or RetrainRequest()
+
+        def _emit(event: str, data: Dict[str, Any]) -> None:
+            if on_event:
+                try:
+                    on_event(event, data)
+                except Exception:
+                    pass
+
+        inc = self.get_incident(incident_id)
+        self._update_auto_job(
+            incident_id=inc["incident_id"],
+            assigned_label=inc.get("assigned_label"),
+            status="CLIENT_TRAINING",
+            target_version=self.get_latest_model_version().version + 1,
+            rounds=[],
+            result=None,
+            deploy=None,
+            error=None,
+            started_at=utc_now_iso(),
+            finished_at=None,
+        )
+        _emit("client_training", dict(self._auto_train_job or {}))
+
+        def _on_round(metric: RetrainEpochMetric) -> None:
+            job = self._auto_train_job or {}
+            rounds = list(job.get("rounds") or []) + [metric.model_dump()]
+            self._update_auto_job(rounds=rounds)
+            _emit("round", metric.model_dump())
+
+        try:
+            result = await asyncio.to_thread(self.retrain_incident, incident_id, req, _on_round)
+        except Exception as exc:
+            self._update_auto_job(status="FAILED", error=str(exc), finished_at=utc_now_iso())
+            raise
+
+        self._update_auto_job(result=result.model_dump())
+        deploy_res: Optional[DeployResult] = None
+        if result.gate_passed:
+            self._update_auto_job(status="ROLLOUT")
+            _emit("rollout", {"version": result.target_version})
+            try:
+                deploy_res = await self.deploy_model(result.target_version, only_healthy=True)
+            except Exception as exc:
+                self._update_auto_job(status="FAILED", error=str(exc), finished_at=utc_now_iso())
+                raise
+            self._update_auto_job(
+                status="DONE", deploy=deploy_res.model_dump(), finished_at=utc_now_iso()
+            )
+        else:
+            self._update_auto_job(status="GATE_FAILED", finished_at=utc_now_iso())
+
+        return {
+            "incident_id": inc["incident_id"],
+            "train": result.model_dump(),
+            "deploy": deploy_res.model_dump() if deploy_res else None,
+            "status": (self._auto_train_job or {}).get("status"),
+        }
 
     async def deploy_model(self, version: int, only_healthy: bool = True) -> DeployResult:
         mv = self.get_model_version(version)
@@ -1232,7 +1304,6 @@ class ServerState:
             summary_map = edge_res.get("summary", {})
             for method_name in (
                 "GNNExplainer",
-                "Edge_GradXInput",
                 "Pure_Attention_Rollout",
                 "Hybrid_Rollout",
             ):
@@ -1376,6 +1447,7 @@ class ServerState:
     async def reset_system(self) -> Dict[str, Any]:
         self._active_mode = "MODE_1_NORMAL_FL"
         self._live_retrain_progress = None
+        self._auto_train_job = None
         self.retrainer.reset_store()
         self.db.clear_runtime_tables()
         self._ensure_base_model_version()

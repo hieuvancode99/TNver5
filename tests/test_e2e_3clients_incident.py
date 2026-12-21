@@ -1,7 +1,8 @@
 """Phase 5 End-to-End 3-Client Integration Test:
 Provisioning -> M10 XAI Benchmark -> client1 Unknown Attack Outage (503) & Isolation ->
-Subgraph-Only Privacy (0 raw IPs) -> Server RCA/MITRE -> Server Retrain (4->5 & 5->6) ->
-Targeted Rollout (--only-healthy: SKIP client1, PUSH client2 & client3 + FedEval) ->
+Subgraph-Only Privacy (0 raw IPs) -> Server RCA/MITRE -> SOC labels on the Cloud ->
+Edge Clients self-train (Federated FCIL 4->5 & 5->6, 0 training on the Cloud) + Validation Gate ->
+Automatic Rollout (--only-healthy: SKIP client1, PUSH client2 & client3 + FedEval) ->
 Active Surgical Mitigation on client2 & client3 (200 OK) -> Recover client1 ->
 Mode 1 Flower FedAvg -> Export Report -> 7-Page Console Audit.
 """
@@ -80,6 +81,19 @@ def _close_sockets(socks: List[socket.socket]) -> None:
             pass
 
 
+def _label_and_wait(client: httpx.Client, base_url: str, incident_id: str, body: dict) -> List[dict]:
+    """Call `socctl label`'s NDJSON stream and return every event until done/error."""
+    events: List[dict] = []
+    with client.stream(
+        "POST", f"{base_url}/api/cli/incidents/{incident_id}/label-stream", json=body, timeout=900.0
+    ) as resp:
+        assert resp.status_code == 200, resp.read()
+        for line in resp.iter_lines():
+            if line.strip():
+                events.append(json.loads(line))
+    return events
+
+
 def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
     # Ensure real staged graphs exist (built from data/UNSW_2018_IoT_Botnet_Final_10_Best.csv)
     if load_dataset_manifest(STAGED_GRAPHS_DIR) is None:
@@ -156,7 +170,9 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
                 assert "simulate attack" not in html_low
                 assert "dry-run" not in html_low
                 if route == "/retrain":
-                    assert "btn-retrain" in r_page.text and "btn-deploy" in r_page.text
+                    # Cloud page = investigate + label only: no train / deploy buttons any more
+                    assert "btn-label" in r_page.text
+                    assert "btn-retrain" not in r_page.text and "btn-deploy" not in r_page.text
 
             # 2. Distribute CSV-built graphs to client1, client2, client3 & calibrate Base Prototypes
             dist = client.post(f"{base_url}/api/cli/distribute-data").json()
@@ -171,10 +187,9 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
                 f"{base_url}/api/cli/benchmark-xai",
                 json={"samples": 6, "edge_threads": 1, "gnn_epochs": 15},
             ).json()
-            assert len(bench["rows"]) == 12  # 3 clients x 4 methods (GNNExplainer, Edge_GradXInput, Pure_Attention_Rollout, Hybrid_Rollout)
+            assert len(bench["rows"]) == 9  # 3 clients x 3 methods (GNNExplainer + 2 Attention Rollout variants)
             assert {r["method"] for r in bench["rows"]} == {
                 "GNNExplainer",
-                "Edge_GradXInput",
                 "Pure_Attention_Rollout",
                 "Hybrid_Rollout",
             }
@@ -229,19 +244,18 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
             top_mitre = inc1["mitre_matches"][0]
             assert top_mitre["mitre_id"] == "T1499.001"
 
-            # 6. Label & Retrain on Server via /api/retrain/* (same backend as Web /retrain Studio & CLI)
-            lbl = client.post(
-                f"{base_url}/api/retrain/incidents/INC-001/label",
-                json={"class_name": "Slowloris", "mitigation_family": "slowloris"},
-            ).json()
-            assert lbl["assigned_label"] == "Slowloris"
-
-            r_ret = client.post(
-                f"{base_url}/api/retrain/incidents/INC-001/start",
-                json={"epochs": 15, "backbone_lr": 0.0003, "head_lr": 0.003},
+            # 6. SOC only labels on the Cloud (`socctl label`); the Edge Clients then train by themselves
+            #    and the newest version is rolled out automatically.
+            events = _label_and_wait(
+                client, base_url, "INC-001", {"class_name": "Slowloris", "mitigation_family": "slowloris"}
             )
-            assert r_ret.status_code == 200, f"Retrain HTTP {r_ret.status_code}: {r_ret.text}"
-            retrain_res = r_ret.json()
+            kinds = [e["event"] for e in events]
+            assert kinds[0] == "labeled" and events[0]["data"]["assigned_label"] == "Slowloris"
+            assert "client_training" in kinds and "round" in kinds and "rollout" in kinds
+            assert kinds[-1] == "done", f"Auto-train failed: {events[-1]}"
+            done = events[-1]["data"]
+            assert done["status"] == "DONE"
+            retrain_res = done["train"]
             assert retrain_res["gate_passed"] is True, f"Validation Gate failed: {retrain_res}"
             assert retrain_res["base_4cls_acc"] >= 95.0
             assert retrain_res["new_cls_acc"] >= 90.0
@@ -249,17 +263,26 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
             assert "Slowloris" in retrain_res["class_names"]
             assert Path(retrain_res["checkpoint_path"]).exists()
 
-            # 7. Targeted Rollout (--only-healthy): MUST SKIP client1 and PUSH ONLY client2 & client3!
-            dep = client.post(
-                f"{base_url}/api/retrain/deploy",
-                json={"version": 2, "only_healthy": True},
-            ).json()
+            assert retrain_res["retrain_mode"] == "federated"
+
+            # 7. Automatic targeted rollout (--only-healthy): MUST SKIP client1 and PUSH ONLY client2 & client3!
+            dep = done["deploy"]
             by_cid = {o["client_id"]: o for o in dep["outcomes"]}
             assert by_cid["client1"]["action"] == "SKIP"
             assert by_cid["client2"]["action"] == "PUSH" and by_cid["client2"]["model_version"] == 2
             assert by_cid["client3"]["action"] == "PUSH" and by_cid["client3"]["model_version"] == 2
             assert by_cid["client2"]["fedeval_accuracy"] >= 85.0
             assert by_cid["client3"]["fedeval_accuracy"] >= 85.0
+
+            # 7b. Edge convergence table: the healthy clients logged their own local training rounds
+            for cid in ("client2", "client3"):
+                lt = edge_runtimes[cid].get_local_training_snapshot()
+                assert lt["sessions"], f"{cid} shows no local training session"
+                sess = lt["sessions"][0]
+                assert sess["rows"], f"{cid} convergence table is empty"
+                assert all(r["loss"] is not None for r in sess["rows"])
+                assert sess["status"] == "UPDATED"
+                assert any(u["version"] == 2 for u in lt["model_updates"])
 
             # 8. Fire EXACT SAME Slowloris attack at vaccinated client2 & client3!
             slow_socks_c2 = _open_slowloris_sockets(gw_ports["client2"], 26)
@@ -309,16 +332,11 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
             assert inc2 is not None and inc2["incident_id"] == "INC-002"
             assert inc2["mitre_matches"][0]["mitre_id"] == "T1110"
 
-            client.post(
-                f"{base_url}/api/retrain/incidents/INC-002/label",
-                json={"class_name": "BruteForce", "mitigation_family": "bruteforce"},
+            events3 = _label_and_wait(
+                client, base_url, "INC-002", {"class_name": "BruteForce", "mitigation_family": "bruteforce"}
             )
-            r_ret3 = client.post(
-                f"{base_url}/api/retrain/incidents/INC-002/start",
-                json={"epochs": 15, "backbone_lr": 0.0003, "head_lr": 0.003},
-            )
-            assert r_ret3.status_code == 200, f"Retrain v3 HTTP {r_ret3.status_code}: {r_ret3.text}"
-            retrain_v3 = r_ret3.json()
+            assert events3[-1]["event"] == "done", f"Auto-train v3 failed: {events3[-1]}"
+            retrain_v3 = events3[-1]["data"]["train"]
             assert retrain_v3["gate_passed"] is True, f"Validation Gate v3 failed: {retrain_v3}"
             assert retrain_v3["target_version"] == 3
             assert len(retrain_v3["class_names"]) == 6

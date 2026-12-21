@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import logging
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -137,6 +138,13 @@ class EdgeClientRuntime:
         self._ui_sockets: Set[WebSocket] = set()
         self._bg_tasks: List[asyncio.Task] = []
 
+        # Local training telemetry (convergence table on the Edge UI) + model update log
+        self._train_lock = threading.Lock()
+        self._train_sessions: List[Dict[str, Any]] = []  # newest first, capped
+        self._model_updates: List[Dict[str, Any]] = []  # newest first, capped
+        self._model_sync_lock: Optional[asyncio.Lock] = None
+        self._last_auto_sync_attempt: float = 0.0
+
         self.defense_worker = DefenseWorker(
             client_id=self.client_id,
             domain=self.domain,
@@ -157,6 +165,7 @@ class EdgeClientRuntime:
             graph_store=self.graph_store,
             health_monitor=self.health_monitor,
             on_model_updated=self._on_flower_model_updated,
+            on_train_progress=self._on_train_progress,
         )
         self.flower_worker = FlowerClientWorker(
             server_grpc_address=self.server_grpc_addr,
@@ -170,14 +179,33 @@ class EdgeClientRuntime:
         if mean and scale:
             self.flow_extractor.update_scaler(mean, scale, proto_map=proto_map)
 
-    def _on_flower_model_updated(self, version: int, class_names: List[str], swap_ms: float) -> None:
+    def _on_flower_model_updated(
+        self, version: int, class_names: List[str], swap_ms: float, source: str = "flower_rollout"
+    ) -> None:
         logger.info(
-            "[%s] Atomic Hot-Reload completed -> Model v%d (%d classes) in %.3f ms",
+            "[%s] Atomic Hot-Reload completed -> Model v%d (%d classes) in %.3f ms (%s)",
             self.client_id,
             version,
             len(class_names),
             swap_ms,
+            source,
         )
+        with self._train_lock:
+            self._model_updates.insert(
+                0,
+                {
+                    "version": int(version),
+                    "class_names": list(class_names),
+                    "swap_ms": round(float(swap_ms), 3),
+                    "source": source,
+                    "timestamp": utc_now_iso(),
+                },
+            )
+            del self._model_updates[10:]
+            for sess in self._train_sessions:
+                if sess.get("version_to") == int(version) and sess.get("status") != "UPDATED":
+                    sess["status"] = "UPDATED"
+                    sess["updated_at"] = utc_now_iso()
         self._broadcast_from_thread(
             {
                 "type": "model_reloaded",
@@ -187,6 +215,80 @@ class EdgeClientRuntime:
                 "timestamp": utc_now_iso(),
             }
         )
+
+    def _on_train_progress(self, evt: Dict[str, Any]) -> None:
+        """Collect per-epoch local training metrics emitted by the Flower client thread."""
+        ev = evt.get("event")
+        mode = str(evt.get("mode") or "fcil")
+        version_to = int(evt.get("version_to") or 0)
+        with self._train_lock:
+            sess = self._train_sessions[0] if self._train_sessions else None
+            same = (
+                sess is not None
+                and sess.get("mode") == mode
+                and sess.get("version_to") == version_to
+                and sess.get("status") in ("TRAINING", "WAITING_SERVER")
+            )
+            if ev == "round_start":
+                if not same or int(evt.get("server_round") or 0) <= 1:
+                    # A previous session still waiting for the Cloud never got published
+                    if sess is not None and sess.get("status") in ("TRAINING", "WAITING_SERVER"):
+                        sess["status"] = "NOT_PUBLISHED"
+                    sess = {
+                        "mode": mode,
+                        "version_from": int(evt.get("version_from") or 0),
+                        "version_to": version_to,
+                        "target_class": evt.get("target_class"),
+                        "incident_id": evt.get("incident_id") or None,
+                        "class_names": list(evt.get("class_names") or []),
+                        "role": evt.get("role") or "peer",
+                        "total_rounds": int(evt.get("total_rounds") or 0),
+                        "local_epochs": int(evt.get("local_epochs") or 0),
+                        "status": "TRAINING",
+                        "started_at": utc_now_iso(),
+                        "updated_at": None,
+                        "rows": [],
+                    }
+                    self._train_sessions.insert(0, sess)
+                    del self._train_sessions[5:]
+                else:
+                    sess["status"] = "TRAINING"
+                    if evt.get("role") == "victim":
+                        sess["role"] = "victim"
+                sess["current_round"] = int(evt.get("server_round") or 0)
+            elif ev == "epoch" and same:
+                rows = sess["rows"]
+                rows.append(
+                    {
+                        "step": len(rows) + 1,
+                        "round": int(evt.get("server_round") or 0),
+                        "epoch": int(evt.get("epoch") or 0),
+                        "loss": evt.get("loss"),
+                        "train_acc": evt.get("train_acc"),
+                        "test_acc": evt.get("test_acc"),
+                        "new_cls_acc": evt.get("new_cls_acc"),
+                        "samples": evt.get("samples"),
+                        "timestamp": utc_now_iso(),
+                    }
+                )
+            elif ev == "round_done" and same:
+                total = int(sess.get("total_rounds") or 0)
+                if total and int(evt.get("server_round") or 0) >= total:
+                    # Local work finished; waiting for Cloud FedAvg + Validation Gate + rollout
+                    sess["status"] = "WAITING_SERVER"
+            payload_sess = dict(sess) if sess else None
+        if payload_sess is not None:
+            self._broadcast_from_thread({"type": "train_progress", "session": payload_sess})
+
+    def get_local_training_snapshot(self) -> Dict[str, Any]:
+        with self._train_lock:
+            sessions = [dict(s, rows=list(s.get("rows") or [])) for s in self._train_sessions[:3]]
+            updates = [dict(u) for u in self._model_updates[:6]]
+        return {
+            "active": bool(sessions and sessions[0].get("status") == "TRAINING"),
+            "sessions": sessions,
+            "model_updates": updates,
+        }
 
     def _broadcast_from_thread(self, payload: Dict[str, Any]) -> None:
         if self._loop and self._loop.is_running():
@@ -268,6 +370,7 @@ class EdgeClientRuntime:
             ).model_dump(),
             "recent_detections": self.defense_worker.get_recent_detections()[:30],
             "latest_subgraph": self.defense_worker.get_latest_subgraph(),
+            "local_training": self.get_local_training_snapshot(),
             "timestamp": utc_now_iso(),
         }
 
@@ -325,18 +428,24 @@ class EdgeClientRuntime:
             await self.broadcast_ui({"type": "graphs_provisioned", "info": info})
             return info
 
-    async def apply_http_model_sync(self, version: int) -> Dict[str, Any]:
-        """Download versioned model checkpoint from Server, hot-reload <1ms, and run local FedEval."""
-        async with httpx.AsyncClient(timeout=30.0, trust_env=False) as client:
-            resp = await client.get(f"{self.server_http_url}/api/models/{version}/download")
-            resp.raise_for_status()
-            tmp_path = self.graph_store.root / f"model_v{version}.pth"
-            tmp_path.write_bytes(resp.content)
+    def _get_sync_lock(self) -> asyncio.Lock:
+        if self._model_sync_lock is None:
+            self._model_sync_lock = asyncio.Lock()
+        return self._model_sync_lock
 
-        t0 = time.perf_counter()
-        snap = self.model_store.load_from_checkpoint(tmp_path)
-        swap_ms = (time.perf_counter() - t0) * 1000.0
-        self._on_flower_model_updated(snap.version, list(snap.class_names), swap_ms)
+    async def apply_http_model_sync(self, version: int, source: str = "ws_http_sync") -> Dict[str, Any]:
+        """Download versioned model checkpoint from Server, hot-reload <1ms, and run local FedEval."""
+        async with self._get_sync_lock():
+            async with httpx.AsyncClient(timeout=30.0, trust_env=False) as client:
+                resp = await client.get(f"{self.server_http_url}/api/models/{version}/download")
+                resp.raise_for_status()
+                tmp_path = self.graph_store.root / f"model_v{version}.pth"
+                tmp_path.write_bytes(resp.content)
+
+            t0 = time.perf_counter()
+            snap = self.model_store.load_from_checkpoint(tmp_path)
+            swap_ms = (time.perf_counter() - t0) * 1000.0
+        self._on_flower_model_updated(snap.version, list(snap.class_names), swap_ms, source=source)
 
         # Evaluate strictly locally on edge test graphs (0 B raw traffic exported!)
         fedeval = await asyncio.to_thread(self._local_evaluate_current_model)
@@ -381,11 +490,10 @@ class EdgeClientRuntime:
     def run_edge_xai_benchmark(
         self, samples: int = 12, edge_threads: int = 1, gnn_epochs: int = 120
     ) -> Dict[str, Any]:
-        """Execute M10 XAI evaluation across 4 transparent methods on local UNSW Test graphs:
+        """Execute M10 XAI evaluation of the 2 method families on local UNSW Test graphs:
         - GNNExplainer (Dual-Objective Sufficiency+Necessity with full BotnetGAT edge masking)
-        - Edge_GradXInput (100% pure model gradient x edge_attr attribution, <5ms)
         - Pure_Attention_Rollout (100% GATv2 attention rollout ablation baseline)
-        - Hybrid_Rollout (35% GATv2 attention + 65% UNSW Normal baseline distance)
+        - Hybrid_Rollout (35% GATv2 attention + 65% UNSW Normal baseline distance) = live Edge explainer
         """
         if not self.graph_store.has_data():
             raise RuntimeError(f"Client {self.client_id} has no local graphs provisioned.")
@@ -399,7 +507,6 @@ class EdgeClientRuntime:
 
         methods_order = (
             "GNNExplainer",
-            "Edge_GradXInput",
             "Pure_Attention_Rollout",
             "Hybrid_Rollout",
         )
@@ -432,7 +539,7 @@ class EdgeClientRuntime:
                 method_outputs[m_name] = (scores, lat_ms, m_metrics)
 
             # Capture the highest-fidelity anonymized representative subgraph for EACH attack class (1 per class)
-            rep_scores, rep_lat, rep_metrics = method_outputs["Edge_GradXInput"]
+            rep_scores, rep_lat, rep_metrics = method_outputs["Hybrid_Rollout"]
             rep_quality = float(rep_metrics["fidelity_plus"] or 0.0) - abs(
                 float(rep_metrics["fidelity_minus"] or 0.0)
             )
@@ -444,7 +551,7 @@ class EdgeClientRuntime:
                     g,
                     rep_scores,
                     rep_metrics,
-                    method="Edge_GradXInput",
+                    method="Hybrid_Rollout",
                     latency_ms=rep_lat,
                     predicted_class=cname,
                     confidence=rep_conf,
@@ -535,7 +642,7 @@ class EdgeClientRuntime:
                 url,
                 json={
                     "graph": cloud_samples[0]["graph"],
-                    "method": "Edge_GradXInput",
+                    "method": "Hybrid_Rollout",
                     "target_cls": cloud_samples[0]["class_id"],
                     "gnn_epochs": gnn_epochs,
                 },
@@ -600,7 +707,7 @@ class EdgeClientRuntime:
         sync_info: Dict[str, Any] = {}
         if target_version and target_version >= 1:
             try:
-                sync_info = await self.apply_http_model_sync(target_version)
+                sync_info = await self.apply_http_model_sync(target_version, source="recover_sync")
             except Exception as exc:
                 logger.warning("[%s] Recover sync warning: %s", self.client_id, exc)
 
@@ -676,13 +783,45 @@ class EdgeClientRuntime:
                             client_status=self.health_monitor.status.value
                         ),
                     )
-                    await client.post(
+                    hb_resp = await client.post(
                         f"{self.server_http_url}/api/clients/{self.client_id}/heartbeat",
                         json=hb.model_dump(),
                     )
+                    if hb_resp.status_code == 200:
+                        self._maybe_auto_sync(hb_resp.json())
             except Exception:
                 registered = False
             await asyncio.sleep(1.0)
+
+    def _maybe_auto_sync(self, hb_reply: Dict[str, Any]) -> None:
+        """A HEALTHY client that is behind the newest published global version pulls it by itself.
+
+        Isolated / recovering clients never auto-update (they wait for `socctl recover`), and the
+        client waits while the Cloud is still running a training/rollout session.
+        """
+        try:
+            latest = int(hb_reply.get("latest_model_version") or 0)
+        except (TypeError, ValueError):
+            return
+        if latest <= int(self.model_store.version) or not hb_reply.get("sync_allowed", True):
+            return
+        if not self.health_monitor.is_healthy() or self._get_sync_lock().locked():
+            return
+        now = time.time()
+        if now - self._last_auto_sync_attempt < 5.0:
+            return
+        self._last_auto_sync_attempt = now
+
+        async def _run() -> None:
+            try:
+                info = await self.apply_http_model_sync(latest, source="auto_sync")
+                logger.info("[%s] Auto-synced to newest global Model v%d", self.client_id, latest)
+                await self.broadcast_ui({"type": "auto_synced", "data": info})
+            except Exception as exc:
+                logger.warning("[%s] Auto-sync to v%d failed: %s", self.client_id, latest, exc)
+
+        self._bg_tasks = [t for t in self._bg_tasks if not t.done()]
+        self._bg_tasks.append(asyncio.create_task(_run()))
 
     async def _server_management_ws_loop(self) -> None:
         """Listen to Cloud Server control channel for provisioning, prototypes, sync, recover, reset."""

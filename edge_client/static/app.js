@@ -201,7 +201,7 @@
               <circle cx="${p.x}" cy="${p.y}" r="22" fill="rgba(239,68,68,0.20)" stroke="rgba(239,68,68,0.55)" stroke-width="1.5"/>
               <circle cx="${p.x}" cy="${p.y}" r="13" fill="#ef4444" stroke="#fee2e2" stroke-width="2"/>
               <text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">!</text>
-              <text x="${p.x}" y="${p.y - 26}" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-weight="800">NGUỒN TẤN CÔNG</text>
+              <text x="${p.x}" y="${p.y - 26}" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-weight="800">${esc(String(n.role_label || "Nguồn tấn công").toUpperCase())}</text>
               <text x="${p.x}" y="${p.y + 34}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" font-family="Consolas,monospace">${esc(mainLbl)}</text>
               ${subHash ? `<text x="${p.x}" y="${p.y + 46}" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="Consolas,monospace">${esc(subHash)}</text>` : ""}
             </g>`;
@@ -241,6 +241,62 @@
       }
     } catch (_) {}
   };
+
+  const TRAIN_STATUS = {
+    TRAINING: ["Đang train", "amber"],
+    WAITING_SERVER: ["Chờ Cloud kiểm định", "cyan"],
+    UPDATED: ["Đã cập nhật", "green"],
+    NOT_PUBLISHED: ["Không phát hành", "red"],
+  };
+  const UPDATE_SOURCE = {
+    flower_rollout: "Rollout (Flower)",
+    ws_http_sync: "Rollout (HTTP)",
+    auto_sync: "Tự đồng bộ",
+    recover_sync: "Khôi phục",
+  };
+  const fmtPct = (v) => (v == null ? "-" : `${Number(v).toFixed(2)}%`);
+
+  function renderTraining(lt) {
+    const badge = document.getElementById("train-status-badge");
+    const info = document.getElementById("train-session-info");
+    const body = document.getElementById("train-body");
+    const upd = document.getElementById("train-updates");
+    if (!badge || !body) return;
+    const sessions = (lt && lt.sessions) || [];
+    const sess = sessions[0];
+    if (!sess) {
+      badge.textContent = "Chờ trọng số mới";
+      badge.className = "badge cyan";
+      info.innerHTML = "Client tự train khi Cloud gán nhãn sự cố và gửi trọng số mới. Dữ liệu train không rời khỏi Edge.";
+      body.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:18px">Chưa có phiên train.</td></tr>`;
+    } else {
+      const [txt, cls] = TRAIN_STATUS[sess.status] || [sess.status, "cyan"];
+      badge.textContent = txt;
+      badge.className = `badge ${cls}`;
+      const modeTxt = sess.mode === "fcil"
+        ? `Học lớp mới <strong>${esc(sess.target_class || "?")}</strong>${sess.incident_id ? ` (${esc(sess.incident_id)})` : ""}`
+        : "FedAvg định kỳ";
+      const roleTxt = sess.role === "victim"
+        ? "Client nạn nhân — có mẫu lớp mới cục bộ"
+        : "Client đồng hành — giữ kiến thức lớp cũ";
+      info.innerHTML = `${modeTxt} · v${sess.version_from} → <strong>v${sess.version_to}</strong> · ${roleTxt} · Vòng ${sess.current_round || 0}/${sess.total_rounds || "?"} × ${sess.local_epochs || "?"} epoch`;
+      const rows = sess.rows || [];
+      body.innerHTML = rows.length === 0
+        ? `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:18px">Đang chuẩn bị dữ liệu cục bộ...</td></tr>`
+        : rows.map((r, i) => {
+            const prev = i > 0 ? rows[i - 1].loss : null;
+            const d = prev == null || r.loss == null ? null : Number(r.loss) - Number(prev);
+            const dTxt = d == null ? "-" : `<span class="${d <= 0 ? "delta-down" : "delta-up"}">${d > 0 ? "+" : ""}${d.toFixed(4)}</span>`;
+            const rowCls = r.epoch === 1 && i > 0 ? "round-start" : "";
+            return `<tr class="${rowCls}"><td class="mono">${r.step}</td><td class="mono">${r.round}</td><td class="mono">${r.epoch}</td><td class="mono"><strong>${r.loss == null ? "-" : Number(r.loss).toFixed(4)}</strong></td><td class="mono">${dTxt}</td><td class="mono">${fmtPct(r.train_acc)}</td><td class="mono">${fmtPct(r.test_acc)}</td><td class="mono">${fmtPct(r.new_cls_acc)}</td></tr>`;
+          }).join("");
+    }
+    const ups = (lt && lt.model_updates) || [];
+    upd.innerHTML = ups.length === 0
+      ? ""
+      : `<strong style="color:#e2e8f0">Cập nhật phiên bản:</strong> ` +
+        ups.map((u) => `<span class="upd mono">${esc((u.timestamp || "").slice(11, 19))} → v${u.version} (${esc(UPDATE_SOURCE[u.source] || u.source)}, ${u.swap_ms} ms)</span>`).join("");
+  }
 
   function render(st) {
     const t = st.telemetry || {};
@@ -404,6 +460,9 @@
               return `<tr class="${rowCls}"><td class="mono">${esc((d.timestamp || "").slice(11, 19))}</td><td>${predHtml}</td><td>${d.is_ood ? '<span class="badge amber">OOD</span>' : "In-Dist"}</td><td class="mono">${d.behavior_dist}</td><td>${d.mitigated ? '<span class="badge green">BLOCKED</span>' : "-"}</td></tr>`;
             })
             .join("");
+
+    // 7. Local training session & convergence table
+    renderTraining(st.local_training);
   }
 
   function connect() {

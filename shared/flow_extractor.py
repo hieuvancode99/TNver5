@@ -14,8 +14,21 @@ from shared.config import (
     DEFAULT_PROTO_MAP,
     EDGE_DIM,
     EDGE_FEATURE_COLS,
+    STATE_DDOS_SYN,
+    STATE_DOS_SYN,
     STATE_NORMAL_CON,
+    STATE_RECON_SCAN,
 )
+
+
+# L3/L4 Scapy-sniffer rule signatures that map 1:1 to a trained Base class. When the
+# packet-counting rule has already confirmed one of these, the window carries that
+# signature so the Defense Worker can trust it as In-Distribution (see defense_worker).
+_L34_STATE_TO_CLASS: Dict[float, str] = {
+    round(STATE_RECON_SCAN, 2): "Reconnaissance",
+    round(STATE_DDOS_SYN, 2): "DDoS",
+    round(STATE_DOS_SYN, 2): "DoS",
+}
 
 
 # Fallback UNSW-BoT-IoT global scaler parameters (overwritten once dataset_manifest.json is loaded)
@@ -209,9 +222,21 @@ class LiveFlowGraphExtractor:
             node_features[idx_n, 3] = float(np.mean(r_vals)) if r_vals else 0.0
 
         x = torch.tensor(node_features, dtype=torch.float32)
+
+        # Dominant confirmed L3/L4 signature in this window (DoS / DDoS / Reconnaissance),
+        # if the Scapy sniffer rule flagged one. None for L7 / benign windows.
+        sig_counts: Dict[str, int] = {}
+        for f in window:
+            if f.is_anomalous_hint:
+                cls = _L34_STATE_TO_CLASS.get(round(float(f.state_number), 2))
+                if cls:
+                    sig_counts[cls] = sig_counts.get(cls, 0) + 1
+        l34_sig_class = max(sig_counts, key=sig_counts.get) if sig_counts else None
+
         return Data(
             x=x,
             edge_index=edge_index,
             edge_attr=edge_attr,
             ip_list=unique_ips,
+            l34_sig_class=l34_sig_class,
         )

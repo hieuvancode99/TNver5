@@ -2,7 +2,7 @@
 
 > Thời lượng gợi ý: **8–10 phút**. Cấu trúc 2 hồi:
 > **Hồi 1** — Tấn công ĐÃ BIẾT (In-Distribution) → model phân loại đúng 4 class nền.
-> **Hồi 2** — Tấn công LẠ (Out-of-Distribution) → phát hiện `Unknown_OOD` + chặn chủ động + nạp FCIL retrain.
+> **Hồi 2** — Tấn công LẠ (Out-of-Distribution) → phát hiện `Unknown_OOD` + chặn chủ động → Server gán nhãn, Client tự train (FCIL).
 
 ---
 
@@ -143,10 +143,12 @@ sudo ./kali_attack_scenarios.sh -a 9     # Endpoint fuzzing -> 429
 
 ## 🎬 CẢNH 8 (TÙY CHỌN) — Vòng đời FCIL: học lớp mới (1–2 phút)
 - Mở **Incidents & RCA** (`/incidents`): cho thấy các sự cố `Unknown_OOD` đã gom nhóm.
-- Mở **Retrain & Rollout Studio** (`/retrain`): kích hoạt huấn luyện lại → model mở rộng **4 → 5 lớp** (học tên lớp tấn công mới), giữ nguyên độ chính xác 4 lớp nền.
+- Mở **Sự cố & Gán nhãn** (`/retrain`): chọn sự cố → xem RCA, Z-score, Subgraph XAI, MITRE → gán nhãn (vd `Slowloris`) và bấm **Gán nhãn & gửi trọng số mới cho Client**.
+  - Hoặc trên terminal: `.\scripts\socctl.ps1 label INC-001 --name Slowloris --mitigation-family slowloris` (terminal hiện từng vòng FL, Gate, kết quả cập nhật).
+- Mở Edge UI `:8002` / `:8003`: thẻ **Huấn luyện cục bộ & Bảng hội tụ** hiện loss / độ chính xác theo từng epoch khi Client tự train; sau khi Gate PASSED, Client tự cập nhật lên `v2` (Client đang cô lập bị bỏ qua).
 
 **Thuyết minh:**
-> "Cuối cùng, các tấn công lạ được đưa vào huấn luyện liên tục theo lớp (FCIL): model học thêm lớp mới mà không quên lớp cũ — khép kín vòng phát hiện → phòng thủ → tự hoàn thiện."
+> "Server chỉ tìm hiểu sự cố và gán nhãn, không tự train. Khi có trọng số mới, chính các Client tự train cục bộ, Server gộp và kiểm tra bằng Validation Gate, rồi tự cập nhật phiên bản mới nhất cho các Client khỏe — model học thêm lớp mới mà không quên lớp cũ."
 
 ---
 

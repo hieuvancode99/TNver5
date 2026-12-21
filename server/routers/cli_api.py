@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from shared.schemas import DeployRequest, FLRoundRequest, LabelIncidentRequest, RetrainRequest
+from shared.schemas import FLRoundRequest, LabelIncidentRequest, RetrainRequest
 
 router = APIRouter(prefix="/api/cli", tags=["SOC CLI Control"])
 
@@ -98,67 +98,63 @@ async def cli_inspect_incident(incident_id: str, request: Request):
         raise HTTPException(status_code=404, detail=str(exc))
 
 
-@router.post("/incidents/{incident_id}/label")
-async def cli_label_incident(incident_id: str, req: LabelIncidentRequest, request: Request):
+class LabelTrainCLIRequest(LabelIncidentRequest):
+    fl_rounds: int = 5
+    epochs: int = 15
+
+
+@router.post("/incidents/{incident_id}/label-stream")
+async def cli_label_and_autotrain_stream(
+    incident_id: str, req: LabelTrainCLIRequest, request: Request
+):
+    """`socctl label`: Cloud assigns the label, then the Edge Clients train by themselves.
+
+    Streams NDJSON events: labeled -> client_training -> round (x N) -> rollout -> done | error.
+    """
     st = request.app.state.server_state
     target = None if incident_id.lower() == "latest" else incident_id
+    if st.is_auto_train_running():
+        raise HTTPException(
+            status_code=409,
+            detail="Các Client đang tự train cho một nhãn khác, hãy chờ phiên đó hoàn tất.",
+        )
     try:
-        return st.label_incident(target, req)
+        train_req = RetrainRequest(fl_rounds=req.fl_rounds, epochs=req.epochs)
+        labeled = st.label_incident(
+            target,
+            LabelIncidentRequest(
+                class_name=req.class_name,
+                existing_class=req.existing_class,
+                mitigation_family=req.mitigation_family,
+            ),
+        )
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-
-@router.post("/incidents/{incident_id}/retrain")
-async def cli_retrain_incident(incident_id: str, req: RetrainRequest, request: Request):
-    st = request.app.state.server_state
-    target = None if incident_id.lower() == "latest" else incident_id
-    try:
-        res = await asyncio.to_thread(st.retrain_incident, target, req)
-        return res.model_dump()
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
-@router.post("/incidents/{incident_id}/retrain-stream")
-async def cli_retrain_stream(incident_id: str, req: RetrainRequest, request: Request):
-    """Stream NDJSON epoch-by-epoch PyTorch progress live to `socctl retrain`."""
-    st = request.app.state.server_state
-    target = None if incident_id.lower() == "latest" else incident_id
     loop = asyncio.get_running_loop()
     q: asyncio.Queue = asyncio.Queue()
 
-    def _on_epoch(metric):
-        loop.call_soon_threadsafe(
-            q.put_nowait, {"event": "epoch", "data": metric.model_dump()}
-        )
+    def _on_event(event: str, data):
+        loop.call_soon_threadsafe(q.put_nowait, {"event": event, "data": data})
 
     async def _runner():
         try:
-            res = await asyncio.to_thread(st.retrain_incident, target, req, _on_epoch)
-            await q.put({"event": "done", "data": res.model_dump()})
+            res = await st.run_auto_train_pipeline(labeled["incident_id"], train_req, _on_event)
+            await q.put({"event": "done", "data": res})
         except Exception as exc:
             await q.put({"event": "error", "detail": str(exc)})
 
+    await q.put({"event": "labeled", "data": labeled})
     asyncio.create_task(_runner())
 
     async def _gen():
         while True:
             item = await q.get()
-            yield json.dumps(item) + "\n"
+            yield json.dumps(item, default=str) + "\n"
             if item["event"] in ("done", "error"):
                 break
 
     return StreamingResponse(_gen(), media_type="application/x-ndjson")
-
-
-@router.post("/deploy")
-async def cli_deploy(req: DeployRequest, request: Request):
-    st = request.app.state.server_state
-    try:
-        res = await st.deploy_model(req.version, only_healthy=req.only_healthy)
-        return res.model_dump()
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/recover/{client_id}")

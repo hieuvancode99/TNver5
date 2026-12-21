@@ -1,7 +1,8 @@
 """Verification suite for the 3 agreed Kali-to-Server enhancements:
 1. Known Attack (`Reconnaissance` via rapid TCP connect / non-HTTP probes) detected In-Distribution at Model v1 + Surgical Mitigation.
 2. Optional Scapy L3/L4 SYN Sniffer (`nmap -sS` -> Reconnaissance, `hping3 -S` -> DoS, multi-src SYN -> DDoS) + graceful fallback.
-3. Cross-Domain Multi-Incident Aggregation & Batch Close (`INC-001` + `INC-002` same MITRE family merged during Retrain & closed on Deploy).
+3. Cross-Domain Multi-Incident Aggregation & Batch Close (`INC-001` + `INC-002` same MITRE family merged for the
+   Edge Clients' Federated FCIL & closed on Deploy; the Cloud itself never trains).
 """
 from __future__ import annotations
 
@@ -38,6 +39,7 @@ from shared.schemas import (
     LabelIncidentRequest,
     OODContext,
     RetrainRequest,
+    RetrainResult,
     TriggerType,
 )
 from shared.xai_engine import compute_attention_rollout, eval_subgraph_metrics, extract_important_subgraph
@@ -214,7 +216,7 @@ def test_optional_scapy_sniffer_l3_l4_classification_and_fallback():
     sniffer_bad.stop()
 
 
-def test_multidomain_incident_aggregation_and_batch_close(tmp_path: Path):
+def test_multidomain_incident_aggregation_and_batch_close(tmp_path: Path, monkeypatch):
     manifest, model, _ = _ensure_staged_and_merged_ood()
     db_url = f"sqlite:///{(tmp_path / 'merge_test.db').as_posix()}"
     st = ServerState(
@@ -317,9 +319,51 @@ def test_multidomain_incident_aggregation_and_batch_close(tmp_path: Path):
     assert st.registry.get_client("client2")["status"] == "AFFECTED_ISOLATED"
     assert st.registry.get_client("client3")["status"] == "HEALTHY"
 
-    # SOC labels and retrains ONLY INC-001 -> Server automatically aggregates INC-002 subgraphs too!
+    # SOC labels ONLY INC-001 -> Server automatically aggregates INC-002 subgraphs too!
     st.label_incident("INC-001", LabelIncidentRequest(class_name="Slowloris", mitigation_family="slowloris"))
+
+    # Cloud never trains: without Flower gRPC there is no Edge Client to train, so retrain is refused.
+    with pytest.raises(RuntimeError, match="Edge Client"):
+        st.retrain_incident("INC-001", RetrainRequest(epochs=12))
+
+    # Stand-in for the Edge Clients' Federated FCIL rounds (the real rounds run in the e2e test).
+    captured = {}
+
+    def _fake_fcil_rounds(**kw):
+        captured.update(kw)
+        ckpt = tmp_path / "models" / f"botnet_gat_v{kw['target_version']}.pt"
+        ckpt.parent.mkdir(parents=True, exist_ok=True)
+        ckpt.write_bytes(Path(BASE_MODEL_PATH).read_bytes())
+        res = RetrainResult(
+            incident_id=kw["incident_id"],
+            run_id=kw["run_id"],
+            target_version=kw["target_version"],
+            class_names=list(kw["current_class_names"]) + [kw["assigned_label"]],
+            epochs_run=kw["epochs"],
+            final_loss=0.1,
+            base_4cls_acc=97.0,
+            new_cls_acc=100.0,
+            overall_acc=97.5,
+            gate_passed=True,
+            gate_details="PASSED [stub Edge FCIL]",
+            checkpoint_path=str(ckpt),
+            checkpoint_sha256="0" * 64,
+            participating_clients=list(kw["victim_client_ids"]),
+            fl_rounds_run=kw["fl_rounds"],
+        )
+        return res, None, [], kw["prior_store"]
+
+    monkeypatch.setattr(st, "enable_flower", True)
+    monkeypatch.setattr(st.flower, "running", True)
+    monkeypatch.setattr(st.flower, "run_fcil_retrain_rounds", _fake_fcil_rounds)
     ret = st.retrain_incident("INC-001", RetrainRequest(epochs=12))
+    monkeypatch.setattr(st, "enable_flower", False)
+    monkeypatch.setattr(st.flower, "running", False)
+
+    # Both victim domains train on the merged subgraphs (6 + 6 anonymized graphs)
+    assert captured["victim_client_ids"] == ["client1", "client2"]
+    assert len(captured["anonymized_graphs"]) == 12
+    assert captured["assigned_label"] == "Slowloris"
     assert ret.gate_passed is True, f"Validation Gate failed: {ret.gate_details}"
     assert ret.merged_incident_ids == ["INC-001", "INC-002"]
     assert "Multi-domain merged: INC-001, INC-002" in ret.gate_details

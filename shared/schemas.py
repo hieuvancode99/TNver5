@@ -237,7 +237,8 @@ class RetrainRequest(BaseModel):
     epochs: int = Field(default=15, ge=3, le=60)
     backbone_lr: float = Field(default=3e-4, gt=0.0, le=0.05)
     head_lr: float = Field(default=3e-3, gt=0.0, le=0.1)
-    retrain_mode: Literal["federated", "server"] = "federated"
+    # Training runs only on the Edge Clients (Flower Federated FCIL); the Cloud never trains.
+    retrain_mode: Literal["federated"] = "federated"
     fl_rounds: int = Field(default=5, ge=1, le=20)
 
 

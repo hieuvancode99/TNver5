@@ -111,7 +111,7 @@ def test_client_registry_hydrates_subgraphs_and_protects_live_from_benchmark(tmp
     bench_sub = {
         "nodes": [{"id": "node_a", "role": "suspect_src"}, {"id": "node_b", "role": "target_hub"}],
         "edges": [{"source": "node_a", "target": "node_b", "importance": 0.9, "is_important": True}],
-        "method": "Edge_GradXInput",
+        "method": "GNNExplainer",
         "fidelity_plus": 0.85,
         "fidelity_minus": 0.05,
         "sparsity": 75.0,

@@ -81,13 +81,14 @@ Nếu gần ngày bảo vệ, học theo thứ tự: 1, 3, 4, 5, 8, 10, rồi c�
 - **Đích:** nói được mỗi phương pháp trả lời câu hỏi gì, và đọc được Bảng 4.5.
 - **Đọc:** `shared/xai_engine.py`.
 - **Ý chính:**
-  - `Edge_GradXInput`: |đạo hàm × đầu vào| của từng cạnh. Một lượt lan truyền ngược, thuần mô hình.
-    Dùng cho tấn công đã biết.
   - `Pure_Attention_Rollout`: nhân ma trận chú ý qua các tầng. Chỉ để đối chứng. Softmax chia nhỏ
     trọng số khi nhiều cạnh song song cùng đổ về một nút.
-  - `Hybrid_Rollout`: 35% chú ý + 65% khoảng cách tới đường cơ sở Normal. Có heuristic. Dùng khi OOD,
-    vì lớp mới chưa có logit để lấy đạo hàm.
-  - `Dual-Objective GNNExplainer`: học mặt nạ cạnh qua nhiều bước, tối ưu cả đủ lẫn cần. Chậm.
+  - `Hybrid_Rollout`: 35% chú ý + 65% khoảng cách tới đường cơ sở Normal. Có heuristic. Giải thích
+    live cho cả tấn công đã biết lẫn OOD (nhanh, ~4 ms).
+  - `Dual-Objective GNNExplainer`: học mặt nạ cạnh qua nhiều bước, tối ưu cả đủ lẫn cần. Chậm
+    (~1,5 s/đồ thị) nên chỉ dùng cho báo cáo sự cố (trộn với Hybrid_Rollout) và benchmark.
+  - Dự án chỉ dùng 2 họ này. `Edge_GradXInput` (đạo hàm × đầu vào) đã bỏ: trên cửa sổ live nó gần
+    như không chấm điểm vào kẻ tấn công.
 - **Chỉ số:** Fidelity+ = P(G) − P(bỏ phần quan trọng), cao là tốt (phần đó *cần*). Fidelity− =
   P(G) − P(chỉ giữ phần quan trọng), gần 0 là tốt (phần đó *đủ*).
 - **Thực hành:** tính cả hai chỉ số bằng tay với P(G)=0,95; P(bỏ)=0,15; P(giữ)=0,93.
