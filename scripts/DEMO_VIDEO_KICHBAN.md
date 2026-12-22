@@ -9,8 +9,9 @@
 ## ✅ CHECKLIST TRƯỚC KHI QUAY (quan trọng — làm 1 lần)
 
 **Trên Windows:**
-- [ ] Postgres chạy: `docker ps` → thấy `tnver5_postgres ... healthy`
-- [ ] Khởi động stack bằng **PowerShell Admin**: `pwsh scripts\start_all.ps1`
+- [ ] Khởi động trọn gói bằng **PowerShell Admin** (tự bật Postgres 16, mở Firewall, bật Server + 3 Clients, đồng bộ dữ liệu):
+      `.\scripts\start_all.ps1` (hoặc `socctl up`; dùng `-Restart` / `--restart` nếu đang chạy bản cũ)
+- [ ] Kiểm tra Postgres: `docker ps` → thấy `tnver5_postgres ... healthy`
 - [ ] Cửa sổ **client1** có dòng: `[client1] Optional Scapy L3/L4 Sniffer started on TCP port 9001 (ifaces: ...)`
       → nếu `fallback_disabled` thì thiếu Npcap/Admin, sửa trước khi quay.
 - [ ] Mở trình duyệt 2 tab, phóng to:
@@ -142,6 +143,7 @@ sudo ./kali_attack_scenarios.sh -a 9     # Endpoint fuzzing -> 429
 ---
 
 ## 🎬 CẢNH 8 (TÙY CHỌN) — Vòng đời FCIL: học lớp mới (1–2 phút)
+- ⚠️ Dừng hẳn lệnh tấn công trước khi gán nhãn. Nếu gateway của Client bị tấn công vẫn đang chịu tải (pool, CPU, 401/404/injection trong 5 giây gần nhất), Client đó từ chối train và Cloud báo lỗi *"vẫn đang chịu tải tấn công… hãy chờ tấn công lắng xuống rồi gán nhãn lại"*. Chờ vài giây rồi gán nhãn lại là được.
 - Mở **Incidents & RCA** (`/incidents`): cho thấy các sự cố `Unknown_OOD` đã gom nhóm.
 - Mở **Sự cố & Gán nhãn** (`/retrain`): chọn sự cố → xem RCA, Z-score, Subgraph XAI, MITRE → gán nhãn (vd `Slowloris`) và bấm **Gán nhãn & gửi trọng số mới cho Client**.
   - Hoặc trên terminal: `.\scripts\socctl.ps1 label INC-001 --name Slowloris --mitigation-family slowloris` (terminal hiện từng vòng FL, Gate, kết quả cập nhật).
@@ -180,6 +182,6 @@ sudo ./kali_attack_scenarios.sh -a 9     # Endpoint fuzzing -> 429
 |-----------|-------------|-----------|
 | `-a 1/2/3` không hiện gì | Scapy chưa bật (SYN half-open vô hình với user-space) | Khởi động lại bằng PowerShell **Admin**, xác nhận log "Sniffer started" |
 | `fallback_disabled` ở log client1 | Thiếu Npcap hoặc không chạy Admin | Cài Npcap (WinPcap mode) + chạy Admin |
-| Preflight không 200 OK | Firewall / client chưa chạy | `pwsh scripts\start_all.ps1` (tự mở firewall) |
-| Dashboard không cập nhật | Postgres tắt | `docker ps`; nếu không có → `pwsh scripts\start_all.ps1 -StartPostgres` |
+| Preflight không 200 OK | Firewall / client chưa chạy | `.\scripts\start_all.ps1 -Restart` (tự mở firewall & khởi động lại) |
+| Dashboard không cập nhật | Postgres tắt | Bật Docker Desktop rồi chạy `.\scripts\start_all.ps1 -Restart` (hoặc `socctl up --restart`) |
 | Class hiện chồng lên nhau | Chạy quá nhanh | Chờ ~10s giữa các tấn công, hoặc bấm reset trên Edge UI |

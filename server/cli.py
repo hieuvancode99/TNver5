@@ -13,7 +13,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from data_pipeline.csv_to_graphs import prepare_data_pipeline
-from shared.config import DEFAULT_CSV_PATH, SERVER_PORT
+from shared.config import DEFAULT_CSV_PATH, FCIL_DEFAULT_EPOCHS, FCIL_DEFAULT_FL_ROUNDS, SERVER_PORT
 
 app = typer.Typer(
     name="socctl",
@@ -48,7 +48,7 @@ def _api_request(method: str, path: str, server: Optional[str] = None, json_body
     except httpx.ConnectError:
         console.print(
             f"[bold red]Cannot connect to Cloud Server at {_server_url(server)}.[/]\n"
-            "Start the server first with `python -m server.app` or `.\\scripts\\start_all.ps1`."
+            "Start the system first with `socctl up` (or `.\\scripts\\start_all.ps1`)."
         )
         raise typer.Exit(code=1)
 
@@ -349,8 +349,8 @@ def label_incident(
     name: Optional[str] = typer.Option(None, "--name", help="New class name (expands Global Schema K -> K+1)"),
     existing_class: Optional[str] = typer.Option(None, "--existing-class", help="Merge variant into existing class"),
     mitigation_family: Optional[str] = typer.Option(None, "--mitigation-family", help="Optional mitigation profile override"),
-    fl_rounds: int = typer.Option(5, "--fl-rounds", help="Flower FL rounds the Edge Clients train for"),
-    epochs: int = typer.Option(15, "--epochs", help="Total local epochs budget split across FL rounds"),
+    fl_rounds: int = typer.Option(FCIL_DEFAULT_FL_ROUNDS, "--fl-rounds", help="Flower FL rounds the Edge Clients train for"),
+    epochs: int = typer.Option(FCIL_DEFAULT_EPOCHS, "--epochs", help="Total local epochs budget split across FL rounds"),
     server: Optional[str] = typer.Option(None, "--server"),
 ):
     """Assign a label on the Cloud; the Edge Clients then train by themselves and auto-update.
@@ -562,9 +562,15 @@ def reset_system(server: Optional[str] = typer.Option(None, "--server")):
 
 @app.command("up")
 def start_all_services(
-    enable_scapy: bool = typer.Option(False, "--enable-scapy", help="Enable L3/L4 Scapy SYN monitor (requires Admin + Npcap)."),
-    skip_postgres: bool = typer.Option(False, "--skip-postgres", help="Skip starting Docker PostgreSQL."),
+    server_host: str = typer.Option("127.0.0.1", "--server-host", help="Cloud Server host address for Edge Clients."),
     mitigation_mode: str = typer.Option("surgical", "--mitigation-mode", help="Mitigation mode: surgical or strict_ip_drop."),
+    scapy: bool = typer.Option(True, "--scapy/--no-scapy", help="Enable L3/L4 Scapy SYN monitor (auto-fallback if non-Admin/no Npcap)."),
+    scapy_iface: str = typer.Option("", "--scapy-iface", help="Optional network interface for Scapy sniffer."),
+    skip_postgres: bool = typer.Option(False, "--skip-postgres", help="Skip starting Docker PostgreSQL 16."),
+    skip_firewall: bool = typer.Option(False, "--skip-firewall", help="Skip Windows Firewall rule check for TCP/UDP 9001-9003."),
+    skip_sync: bool = typer.Option(False, "--skip-sync", help="Skip waiting for clients and auto prepare/distribute-data."),
+    restart: bool = typer.Option(False, "--restart", help="Stop any running TNver5 services first before starting."),
+    wait_timeout: int = typer.Option(60, "--wait-timeout", help="Seconds to wait for all 3 Edge Clients to connect."),
 ):
     """Start PostgreSQL, Cloud Server, 3 Edge Clients, and auto-sync data in one command."""
     import shutil
@@ -572,17 +578,60 @@ def start_all_services(
     from pathlib import Path
 
     project_root = Path(__file__).resolve().parent.parent
-    run_script = project_root / "scripts" / "run.ps1"
+    start_script = project_root / "scripts" / "start_all.ps1"
     shell = shutil.which("pwsh") or shutil.which("powershell")
     if not shell:
         console.print("[bold red]PowerShell (pwsh/powershell) not found on PATH.[/]")
         raise typer.Exit(code=1)
 
-    cmd = [shell, "-ExecutionPolicy", "Bypass", "-File", str(run_script), "-MitigationMode", mitigation_mode]
-    if enable_scapy:
-        cmd.append("-EnableScapy")
+    cmd = [
+        shell,
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(start_script),
+        "-ServerHost",
+        server_host,
+        "-MitigationMode",
+        mitigation_mode,
+        "-WaitTimeoutSec",
+        str(wait_timeout),
+    ]
+    if not scapy:
+        cmd.append("-DisableScapy")
+    if scapy_iface:
+        cmd.extend(["-ScapyIface", scapy_iface])
     if skip_postgres:
         cmd.append("-SkipPostgres")
+    if skip_firewall:
+        cmd.append("-SkipFirewall")
+    if skip_sync:
+        cmd.append("-SkipSync")
+    if restart:
+        cmd.append("-Restart")
+
+    raise typer.Exit(code=subprocess.call(cmd, cwd=str(project_root)))
+
+
+@app.command("down")
+def stop_all_services(
+    stop_postgres: bool = typer.Option(False, "--stop-postgres", help="Also stop the Docker PostgreSQL 16 container."),
+):
+    """Stop the TNver5 Cloud Server and all 3 Edge Clients cleanly."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    project_root = Path(__file__).resolve().parent.parent
+    stop_script = project_root / "scripts" / "stop_all.ps1"
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if not shell:
+        console.print("[bold red]PowerShell (pwsh/powershell) not found on PATH.[/]")
+        raise typer.Exit(code=1)
+
+    cmd = [shell, "-ExecutionPolicy", "Bypass", "-File", str(stop_script)]
+    if stop_postgres:
+        cmd.append("-StopPostgres")
 
     raise typer.Exit(code=subprocess.call(cmd, cwd=str(project_root)))
 

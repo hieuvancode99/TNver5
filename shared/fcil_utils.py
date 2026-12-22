@@ -1,7 +1,8 @@
 """Shared FCIL graph normalization and local stitching utilities for Edge Clients and Cloud Server."""
 from __future__ import annotations
 
-from typing import List, Sequence
+import hashlib
+from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 import torch
@@ -23,6 +24,72 @@ def strip_to_core_data(g: Data, label_id: int | None = None) -> Data:
         edge_attr=g.edge_attr.detach().clone().float(),
         y=y_val,
     )
+
+
+def graph_fingerprint(g: Data, decimals: int = 5) -> str:
+    """Label-independent content id of a subgraph (edge_index + x / edge_attr quantized to the
+    5 decimals `serialize_pruned_graph` keeps).
+
+    The victim Edge's `pending_ood_graphs.pt` and the Cloud's incident copy come from the same
+    `SerializedGraph`, so both sides compute the same id. The Cloud sends the ids of its held-out
+    Validation Gate subgraphs; it reveals nothing beyond graphs the victim already holds.
+    """
+    scale = float(10 ** decimals)
+    h = hashlib.sha256()
+    ei = g.edge_index.detach().cpu().long().contiguous()
+    h.update(repr(tuple(ei.shape)).encode())
+    h.update(ei.numpy().tobytes())
+    for t in (g.x, g.edge_attr):
+        if t is None:
+            h.update(b"none")
+            continue
+        q = torch.round(t.detach().cpu().double() * scale).long().contiguous()
+        h.update(repr(tuple(q.shape)).encode())
+        h.update(q.numpy().tobytes())
+    return h.hexdigest()[:16]
+
+
+def select_holdout_indices(
+    groups: Sequence[str], frac: float = 1.0 / 3.0
+) -> Tuple[List[int], bool]:
+    """Pick the subgraphs the Cloud keeps for the new-class Validation Gate.
+
+    `groups[i]` is "<incident>:<OOD window>" for subgraph i. For every incident spanning >= 2 OOD
+    windows, ~`frac` of its windows (at least 1, never all) are held out whole, so validation uses
+    attack traffic from windows no victim trains on (independent=True). If every incident has a
+    single window, only re-sampled copies of that window exist: ~`frac` of each incident's
+    subgraphs are held out and independent=False. Returns (held-out indices, independent).
+    """
+    by_inc: Dict[str, List[int]] = {}
+    for i, g in enumerate(groups):
+        by_inc.setdefault(str(g).rsplit(":", 1)[0], []).append(i)
+
+    held: List[int] = []
+    for idxs in by_inc.values():
+        windows = list(dict.fromkeys(str(groups[i]) for i in idxs))
+        if len(windows) >= 2:
+            k = min(len(windows) - 1, max(1, round(len(windows) * frac)))
+            held_windows = set(windows[:k])
+            held.extend(i for i in idxs if str(groups[i]) in held_windows)
+    if held:
+        return sorted(held), True
+
+    for idxs in by_inc.values():
+        if len(idxs) >= 2:
+            k = min(len(idxs) - 1, max(1, round(len(idxs) * frac)))
+            held.extend(idxs[:k])
+    return sorted(held), False
+
+
+def exclude_holdout_graphs(
+    graphs: Sequence[Data], holdout_fps: Sequence[str]
+) -> Tuple[List[Data], int]:
+    """Drop graphs whose fingerprint is in the Cloud's held-out set; returns (kept, n_excluded)."""
+    if not holdout_fps:
+        return list(graphs), 0
+    excluded = set(holdout_fps)
+    kept = [g for g in graphs if graph_fingerprint(g) not in excluded]
+    return kept, len(graphs) - len(kept)
 
 
 def stitch_attack_subgraph_with_normal_bg(

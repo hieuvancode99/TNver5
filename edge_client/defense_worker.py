@@ -38,6 +38,12 @@ from shared.xai_engine import (
 
 logger = logging.getLogger("tnver5.defense")
 
+# The client is isolated as soon as the Dual-Condition Trigger fires, but the Incident Report waits
+# (bounded) until the OOD buffer holds several distinct traffic windows, so the Cloud Validation
+# Gate can hold out whole windows that no victim trains on.
+INCIDENT_MIN_OOD_WINDOWS = 3
+INCIDENT_MAX_COLLECT_SECS = 6.0
+
 
 class DefenseWorker:
     """Runs continuously on Edge Thread 1 without blocking Flower FL or Gateway I/O."""
@@ -74,6 +80,8 @@ class DefenseWorker:
         self._recent_detections: Deque[Dict[str, Any]] = deque(maxlen=80)
         self._latest_xai_subgraph: Optional[Dict[str, Any]] = None
         self._last_alert_push_ts: float = 0.0
+        # (trigger_type, telemetry at trigger, ood_ctx, trigger time) while the report collects windows
+        self._pending_incident: Optional[Tuple[TriggerType, Any, OODContext, float]] = None
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -91,6 +99,7 @@ class DefenseWorker:
 
     def clear_ood_buffer(self) -> None:
         self._ood_graph_buffer.clear()
+        self._pending_incident = None
 
     def get_recent_detections(self) -> List[Dict[str, Any]]:
         return list(self._recent_detections)
@@ -111,11 +120,27 @@ class DefenseWorker:
                     telemetry
                 )
                 if triggered and trigger_type is not None and ood_ctx is not None:
-                    self._dispatch_incident_report(trigger_type, telemetry, ood_ctx)
+                    self._pending_incident = (trigger_type, telemetry, ood_ctx, time.time())
+                self._maybe_dispatch_pending_incident()
             except Exception as exc:
                 logger.warning("[%s] Defense loop warning: %s", self.client_id, exc)
 
             self._stop_event.wait(0.25)
+
+    def _maybe_dispatch_pending_incident(self) -> bool:
+        """Send the pending Incident Report once the OOD buffer holds enough distinct windows
+        (or the bounded collection time is over). Returns True if a report was dispatched."""
+        if self._pending_incident is None:
+            return False
+        trig, trig_telemetry, trig_ctx, t0 = self._pending_incident
+        if (
+            len(self._ood_graph_buffer) < INCIDENT_MIN_OOD_WINDOWS
+            and time.time() - t0 < INCIDENT_MAX_COLLECT_SECS
+        ):
+            return False
+        self._pending_incident = None
+        self._dispatch_incident_report(trig, trig_telemetry, trig_ctx)
+        return True
 
     def _process_graph(self, graph: Data) -> None:
         snap = self.model_store.get_snapshot()
@@ -386,16 +411,28 @@ class DefenseWorker:
             scaler_scale=self.flow_extractor.scaler_scale,
         )
 
-        # Ensure 5..10 serialized pruned subgraphs (re-sample with independent DP noise if buffer < 5)
-        serialized_list: List[SerializedGraph] = [item[2] for item in buffered[-10:]]
+        # Ensure 6..10 serialized pruned subgraphs (re-sample with independent DP noise if buffer < 6).
+        # Each subgraph carries the index of its source OOD window: re-sampled copies share it.
+        buffered = buffered[-10:]
+        serialized_list: List[SerializedGraph] = [
+            item[2].model_copy(update={"window_id": w_idx}) for w_idx, item in enumerate(buffered)
+        ]
         while len(serialized_list) < 6 and buffered:
-            g_src, sc_src, _ = buffered[len(serialized_list) % len(buffered)]
+            w_idx = len(serialized_list) % len(buffered)
+            g_src, sc_src, _ = buffered[w_idx]
             pruned_extra, _ = extract_important_subgraph(g_src, sc_src, threshold=0.40)
-            serialized_list.append(
-                self.anonymizer.serialize_pruned_graph(
-                    pruned_extra, original_edge_count=g_src.num_edges, add_dp_noise=True
-                )
+            extra = self.anonymizer.serialize_pruned_graph(
+                pruned_extra, original_edge_count=g_src.num_edges, add_dp_noise=True
             )
+            serialized_list.append(extra.model_copy(update={"window_id": w_idx}))
+        n_windows = len({sg.window_id for sg in serialized_list})
+        logger.info(
+            "[%s] Incident %s: %d subgraphs from %d distinct OOD windows",
+            self.client_id,
+            trigger_type.value,
+            len(serialized_list),
+            n_windows,
+        )
 
         # Persist local OOD subgraphs strictly on Edge so this client can participate in
         # Federated Client Retraining (Flower FCIL) once Server reviews & assigns the label.

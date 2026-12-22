@@ -14,6 +14,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from shared.config import FCIL_DEFAULT_EPOCHS, FCIL_DEFAULT_FL_ROUNDS
 from shared.schemas import LabelIncidentRequest, RetrainRequest
 
 router = APIRouter(tags=["Incident Investigation & Labeling"])
@@ -24,8 +25,8 @@ class LabelAndTrainRequest(LabelIncidentRequest):
     """Label payload + optional Edge-training knobs (defaults are the thesis settings)."""
 
     auto_train: bool = True
-    fl_rounds: int = 5
-    epochs: int = 15
+    fl_rounds: int = FCIL_DEFAULT_FL_ROUNDS
+    epochs: int = FCIL_DEFAULT_EPOCHS
 
 
 @router.get("/api/retrain/state")

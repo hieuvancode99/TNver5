@@ -20,10 +20,14 @@ from edge_client.health_monitor import EdgeHealthMonitor
 from edge_client.model_store import ThreadSafeModelStore
 from edge_client.replay_buffer import LocalGraphStore
 from shared.config import BASE_CLASS_NAMES, SEED
-from shared.fcil_utils import build_stitched_class_graphs, strip_to_core_data
+from shared.fcil_utils import build_stitched_class_graphs, exclude_holdout_graphs, strip_to_core_data
 from shared.gat_model import BotnetGAT
+from shared.schemas import GatewayTelemetry
 
 logger = logging.getLogger("tnver5.fl_worker")
+
+# Weight of the old-class penultimate-feature distillation term in FCIL retraining
+FCIL_FEATURE_DISTILL_WEIGHT = 0.5
 
 
 class EdgeFlowerClient(fl.client.NumPyClient):
@@ -38,6 +42,7 @@ class EdgeFlowerClient(fl.client.NumPyClient):
         health_monitor: EdgeHealthMonitor,
         on_model_updated: Optional[Callable[[int, List[str], float], None]] = None,
         on_train_progress: Optional[Callable[[Dict[str, Any]], None]] = None,
+        telemetry_getter: Optional[Callable[[], GatewayTelemetry]] = None,
     ) -> None:
         self.client_id = client_id
         self.domain = domain
@@ -47,6 +52,8 @@ class EdgeFlowerClient(fl.client.NumPyClient):
         self.on_model_updated = on_model_updated
         # Local convergence telemetry (loss / accuracy per local epoch) for the Edge UI table
         self.on_train_progress = on_train_progress
+        # Live IoT Gateway telemetry: FCIL training is refused while the gateway is still under load
+        self.telemetry_getter = telemetry_getter
         # Cached Round-1 pre-expansion teacher & weight anchor for Federated FCIL LwF
         self._fcil_anchor_key: Optional[Tuple[int, int]] = None
         self._fcil_teacher: Optional[BotnetGAT] = None
@@ -79,6 +86,18 @@ class EdgeFlowerClient(fl.client.NumPyClient):
             model.train()
         return round(100.0 * correct / max(1, total), 2)
 
+    def gateway_pressure(self) -> Optional[str]:
+        """Gateway-impact condition still active on this Edge right now, or None when calm."""
+        if self.telemetry_getter is None:
+            return None
+        try:
+            telemetry = self.telemetry_getter()
+        except Exception:
+            logger.warning("[%s] Gateway telemetry unavailable for the FCIL load check", self.client_id, exc_info=True)
+            return None
+        impact = self.health_monitor.detect_training_pressure(telemetry)
+        return impact.value if impact is not None else None
+
     def get_properties(self, config: Dict[str, Any]) -> Dict[str, Any]:
         snap = self.model_store.get_snapshot()
         return {
@@ -88,6 +107,8 @@ class EdgeFlowerClient(fl.client.NumPyClient):
             "model_version": int(snap.version),
             "num_classes": len(snap.class_names),
             "local_graph_count": len(self.graph_store.graphs),
+            # Lets the Cloud refuse to start FCIL while a victim is still under attack load
+            "gateway_pressure": self.gateway_pressure() or "",
         }
 
     def get_parameters(self, config: Dict[str, Any]) -> List[np.ndarray]:
@@ -201,6 +222,24 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                 f"Client {self.client_id} has no provisioned local graphs. Run `socctl distribute-data`."
             )
 
+        # Do not train while the gateway is still under attack load: the CPU is needed for live
+        # defense. Returned, not raised: under grpc-bidi a raised exception drops the Flower
+        # connection. The Cloud leaves refused results out of the aggregate and stops the FCIL
+        # run if a victim refused.
+        pressure = self.gateway_pressure()
+        if pressure is not None:
+            logger.warning(
+                "[%s] FCIL round %s refused: gateway still under attack load (%s)",
+                self.client_id,
+                config.get("server_round", 1),
+                pressure,
+            )
+            return (
+                list(parameters),
+                0,
+                {"client_id": self.client_id, "refused": True, "refuse_reason": pressure},
+            )
+
         device = self.model_store.device
         class_names = json.loads(config["class_names_json"])
         num_classes = len(class_names)
@@ -254,8 +293,22 @@ class EdgeFlowerClient(fl.client.NumPyClient):
 
         new_local_graphs = []
         has_new_class = False
+        n_holdout_excluded = 0
         if self.client_id in victim_ids:
-            pending_ood = self.graph_store.load_pending_ood_graphs()
+            # Leave out the subgraphs the Cloud holds out for its Validation Gate (matched by content
+            # fingerprint) so the gate's new-class accuracy is measured on attack subgraphs this
+            # client never trained on.
+            pending_all = self.graph_store.load_pending_ood_graphs()
+            pending_ood, n_holdout_excluded = exclude_holdout_graphs(
+                pending_all, json.loads(config.get("holdout_graph_fps_json", "[]"))
+            )
+            if n_holdout_excluded:
+                logger.info(
+                    "[%s] Excluded %d/%d local OOD subgraphs held out by the Cloud Validation Gate",
+                    self.client_id,
+                    n_holdout_excluded,
+                    len(pending_all),
+                )
             normal_bg = [g for g in base_local if int(g.y.item()) == 0]
             if pending_ood and normal_bg:
                 new_local_graphs = build_stitched_class_graphs(
@@ -272,9 +325,12 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                     self.graph_store.save_fcil_class_replay(target_cls_id, new_local_graphs[:40])
             else:
                 logger.warning(
-                    "[%s] Victim client has no local pending_ood_graphs.pt for target_cls=%d",
+                    "[%s] Victim client has no local OOD subgraphs to train target_cls=%d "
+                    "(%d pending, %d held out by the Cloud Validation Gate)",
                     self.client_id,
                     target_cls_id,
+                    len(pending_all),
+                    n_holdout_excluded,
                 )
 
         train_dataset = list(base_local) + list(prior_local) + list(new_local_graphs)
@@ -343,7 +399,9 @@ class EdgeFlowerClient(fl.client.NumPyClient):
             for batch in loader:
                 batch = batch.to(device)
                 optimizer.zero_grad()
-                out = train_model(batch.x, batch.edge_index, batch.edge_attr, batch.batch)
+                out, emb = train_model(
+                    batch.x, batch.edge_index, batch.edge_attr, batch.batch, return_embedding=True
+                )
 
                 if unseen_classes:
                     out_ce = out.clone()
@@ -374,8 +432,8 @@ class EdgeFlowerClient(fl.client.NumPyClient):
 
                 # LwF Knowledge Distillation on pre-existing classes (< old_num_classes)
                 with torch.no_grad():
-                    teacher_logits = teacher_model(
-                        batch.x, batch.edge_index, batch.edge_attr, batch.batch
+                    teacher_logits, t_emb = teacher_model(
+                        batch.x, batch.edge_index, batch.edge_attr, batch.batch, return_embedding=True
                     )
                 old_mask = batch.y < old_num_classes
                 if old_mask.any():
@@ -384,8 +442,16 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                     kd_loss = nn.functional.kl_div(student_log_p, teacher_p, reduction="batchmean") * (
                         kd_temp ** 2
                     )
+                    # Feature distillation (LUCIR-style less-forget constraint): keep the penultimate
+                    # features (classifier.0/1 + ELU) of old-class samples aligned with the frozen
+                    # teacher, so the base 4-class decision boundaries drift less during expansion.
+                    with torch.no_grad():
+                        t_feat = teacher_model.classifier[:3](t_emb[old_mask])
+                    s_feat = train_model.classifier[:3](emb[old_mask])
+                    fd_loss = (1.0 - nn.functional.cosine_similarity(s_feat, t_feat, dim=-1)).mean()
                 else:
                     kd_loss = torch.tensor(0.0, device=device)
+                    fd_loss = torch.tensor(0.0, device=device)
 
                 # FedProx weight anchor protecting backbone, shared projection & old class head rows
                 # + mild L2 norm control on the new class row (prevents logit magnitude bias in FCIL)
@@ -402,7 +468,14 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                     elif pname in anchor_state and param.shape == anchor_state[pname].shape:
                         reg_loss = reg_loss + 1.2 * ((param - anchor_state[pname]) ** 2).mean()
 
-                loss = ce_loss + 0.35 * fp_margin_loss + 0.5 * new_sup_loss + 2.0 * kd_loss + 0.5 * reg_loss
+                loss = (
+                    ce_loss
+                    + 0.35 * fp_margin_loss
+                    + 0.5 * new_sup_loss
+                    + 2.0 * kd_loss
+                    + FCIL_FEATURE_DISTILL_WEIGHT * fd_loss
+                    + 0.5 * reg_loss
+                )
                 loss.backward()
 
                 if freeze_unseen:
@@ -452,6 +525,7 @@ class EdgeFlowerClient(fl.client.NumPyClient):
                 "has_new_class": bool(has_new_class),
                 "seen_classes_json": json.dumps(seen_classes),
                 "new_class_samples": int(len(new_local_graphs)),
+                "holdout_excluded": int(n_holdout_excluded),
             },
         )
 

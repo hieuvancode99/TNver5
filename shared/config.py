@@ -151,6 +151,12 @@ TRIGGER_HTTP_RPS_5S = 60
 VALIDATION_GATE_BASE_4CLS_MIN = 95.0
 VALIDATION_GATE_NEW_CLS_MIN = 90.0
 
+# Federated FCIL defaults: 12 Flower rounds x 3 local epochs (36 epochs budget). Only the victim
+# client sees the new class, so after FedAvg it needs more rounds to converge: with 5-8 rounds it
+# was still below 90% on a held-out OOD window the victim never trained on.
+FCIL_DEFAULT_FL_ROUNDS = 12
+FCIL_DEFAULT_EPOCHS = 36
+
 # Custom flow state_number semantics for live IoT Gateway & optional Scapy L3/L4 extraction
 STATE_RECON_SCAN = 1.5
 STATE_NORMAL_CON = 2.0

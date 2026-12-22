@@ -166,6 +166,7 @@ class EdgeClientRuntime:
             health_monitor=self.health_monitor,
             on_model_updated=self._on_flower_model_updated,
             on_train_progress=self._on_train_progress,
+            telemetry_getter=lambda: self.gateway.get_telemetry(self.health_monitor.status.value),
         )
         self.flower_worker = FlowerClientWorker(
             server_grpc_address=self.server_grpc_addr,

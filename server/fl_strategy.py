@@ -43,6 +43,8 @@ from torch_geometric.loader import DataLoader
 from server.client_registry import ClientRegistry
 from shared.anonymizer import deserialize_graph
 from shared.config import (
+    FCIL_DEFAULT_EPOCHS,
+    FCIL_DEFAULT_FL_ROUNDS,
     FLOWER_HOST,
     FLOWER_PORT,
     MODELS_DIR,
@@ -52,6 +54,8 @@ from shared.config import (
 )
 from shared.fcil_utils import (
     build_stitched_class_graphs,
+    graph_fingerprint,
+    select_holdout_indices,
     stitch_attack_subgraph_with_normal_bg,
     strip_to_core_data,
 )
@@ -66,6 +70,9 @@ from shared.schemas import (
 )
 
 logger = logging.getLogger("tnver5.flower_server")
+
+# Stitched new-class Validation Gate graphs (held-out attack subgraphs x Normal val backgrounds)
+NEW_CLASS_VAL_GRAPHS = 60
 
 
 class TargetClientCriterion(Criterion):
@@ -165,6 +172,8 @@ class ClassAwareFCILStrategy(DualModeStrategy):
         self._last_global_weights: List[np.ndarray] = parameters_to_ndarrays(initial_parameters)
 
     def aggregate_fit(self, server_round: int, results, failures):
+        # Clients that refused the round (gateway still under attack load) sent back untrained weights
+        results = [(proxy, res) for proxy, res in results if not res.metrics.get("refused")]
         if not results:
             return None, {}
 
@@ -297,6 +306,23 @@ class PersistentFlowerCoordinator:
             if lid:
                 active[lid] = proxy
         return active
+
+    @staticmethod
+    def _gateway_pressure_of(proxy: ClientProxy) -> str:
+        """Gateway-impact condition the Edge reports as still active ("" = calm or unknown)."""
+        try:
+            res = proxy.get_properties(GetPropertiesIns(config={}), timeout=4.0, group_id=0)
+            return str(res.properties.get("gateway_pressure") or "")
+        except Exception:
+            return ""
+
+    @staticmethod
+    def _under_load_message(loaded: Dict[str, str]) -> str:
+        detail = ", ".join(f"{cid} ({reason})" for cid, reason in sorted(loaded.items()))
+        return (
+            f"Client bị tấn công {detail} vẫn đang chịu tải tấn công nên không train FCIL lúc này. "
+            "Hãy chờ tấn công lắng xuống rồi gán nhãn lại."
+        )
 
     def run_fedavg_rounds(
         self,
@@ -431,8 +457,9 @@ class PersistentFlowerCoordinator:
         base_train: List[Data],
         base_val: List[Data],
         prior_store: Dict[int, Dict[str, List[Data]]],
-        fl_rounds: int = 5,
-        epochs: int = 15,
+        subgraph_groups: Optional[Sequence[str]] = None,
+        fl_rounds: int = FCIL_DEFAULT_FL_ROUNDS,
+        epochs: int = FCIL_DEFAULT_EPOCHS,
         backbone_lr: float = 3e-4,
         head_lr: float = 3e-3,
         on_epoch: Optional[Callable[[RetrainEpochMetric], None]] = None,
@@ -463,6 +490,15 @@ class PersistentFlowerCoordinator:
                     f"Victim client(s) {sorted(victim_set)} not connected via Flower gRPC "
                     f"(connected: {eligible_ids})."
                 )
+            # A victim still under attack load needs its CPU for live defense: do not start.
+            # Each Edge re-checks every round in fit() and refuses if the load comes back.
+            loaded_victims = {
+                cid: reason
+                for cid in sorted(victim_set & set(eligible_ids))
+                if (reason := self._gateway_pressure_of(connected[cid]))
+            }
+            if loaded_victims:
+                raise RuntimeError(self._under_load_message(loaded_victims))
 
             torch.manual_seed(SEED + target_version)
             rng = np.random.default_rng(SEED + target_version)
@@ -491,16 +527,35 @@ class PersistentFlowerCoordinator:
 
             raw_subgraphs = [deserialize_graph(sg, label_id=target_cls_id) for sg in anonymized_graphs]
             n_raw = len(raw_subgraphs)
-            val_split_idx = max(1, n_raw // 4)
-            if n_raw >= 4:
-                sub_val_src = raw_subgraphs[:val_split_idx]
-                sub_train_src = raw_subgraphs[val_split_idx:]
+            groups = (
+                [str(g) for g in subgraph_groups]
+                if subgraph_groups is not None and len(subgraph_groups) == n_raw
+                else [f"0:{int(sg.window_id)}" for sg in anonymized_graphs]
+            )
+            held_idx, val_independent = select_holdout_indices(groups)
+            holdout_fps: List[str] = []
+            if held_idx:
+                held_set = set(held_idx)
+                sub_val_src = [g for i, g in enumerate(raw_subgraphs) if i in held_set]
+                # Victims keep these same subgraphs in pending_ood_graphs.pt: send their fingerprints
+                # so the victims leave them out of FCIL training.
+                holdout_fps = sorted({graph_fingerprint(g) for g in sub_val_src})
+                n_val_windows = len({groups[i] for i in held_idx})
+                val_note = (
+                    f"new-class val: {len(sub_val_src)} held-out subgraphs from {n_val_windows} "
+                    "OOD window(s) no victim trains on"
+                    if val_independent
+                    else f"new-class val: {len(sub_val_src)} held-out re-sampled copies of the single "
+                    "OOD window the victim trains on (NOT independent)"
+                )
             else:
-                sub_train_src = raw_subgraphs
                 sub_val_src = raw_subgraphs
+                val_note = f"new-class val reuses all {n_raw} training subgraphs (NOT independent)"
+            if not val_independent:
+                logger.warning("Validation Gate: %s", val_note)
 
             new_val_graphs: List[Data] = []
-            for i in range(20):
+            for i in range(NEW_CLASS_VAL_GRAPHS):
                 src_sub = sub_val_src[i % len(sub_val_src)]
                 bg_g = normal_val_pool[int(rng.integers(0, len(normal_val_pool)))]
                 new_val_graphs.append(
@@ -509,8 +564,11 @@ class PersistentFlowerCoordinator:
                     )
                 )
 
+            # OOD prototype calibration happens only AFTER the Gate decision (it never feeds the gate
+            # metrics), so it uses every OOD window, held-out ones included: otherwise early-attack
+            # windows like the held-out one fall outside the new class radius and re-trigger OOD.
             new_proto_graphs = build_stitched_class_graphs(
-                raw_subgraphs=sub_train_src,
+                raw_subgraphs=raw_subgraphs,
                 normal_bg_pool=normal_bg_pool,
                 label_id=target_cls_id,
                 rng=rng,
@@ -542,6 +600,7 @@ class PersistentFlowerCoordinator:
                 "old_num_classes": int(old_num_classes),
                 "class_names_json": json.dumps(new_class_names),
                 "victim_client_ids_json": json.dumps(sorted(victim_set)),
+                "holdout_graph_fps_json": json.dumps(holdout_fps),
                 "local_epochs": int(local_epochs),
                 "total_rounds": int(eff_rounds),
                 "backbone_lr": float(backbone_lr),
@@ -569,9 +628,28 @@ class PersistentFlowerCoordinator:
 
             for r_idx in range(1, eff_rounds + 1):
                 fit_out = fl_server.fit_round(server_round=r_idx, timeout=90.0)
+                refused: Dict[str, str] = {}
+                if fit_out is not None:
+                    for proxy, res in fit_out[2][0]:
+                        if res.metrics.get("refused"):
+                            cid = str(res.metrics.get("client_id") or self._resolve_logical_id(proxy) or "")
+                            refused[cid] = str(res.metrics.get("refuse_reason") or "")
+                refused_victims = {cid: refused[cid] for cid in victim_set & set(refused)}
+                if refused_victims:
+                    # Without the victim nobody trains the new class: stop instead of wasting rounds
+                    raise RuntimeError(
+                        f"Vòng FL {r_idx}: " + self._under_load_message(refused_victims)
+                    )
+                if refused:
+                    logger.warning(
+                        "FCIL round %d: peers %s refused (gateway under load), aggregated without them",
+                        r_idx,
+                        sorted(refused),
+                    )
                 if fit_out is None or fit_out[0] is None:
                     raise RuntimeError(f"Flower FCIL fit_round {r_idx} returned no aggregated weights.")
                 agg_params, _, (fit_results, _) = fit_out
+                fit_results = [(p, res) for p, res in fit_results if not res.metrics.get("refused")]
                 fl_server.parameters = agg_params
 
                 # Cloud performs ZERO gradient steps: the global model is exactly the Class-Aware
@@ -609,7 +687,7 @@ class PersistentFlowerCoordinator:
                         round_number=r_idx,
                         model_version=target_version,
                         participating_clients=round_clients or eligible_ids,
-                        skipped_clients=[],
+                        skipped_clients=sorted(refused),
                         avg_loss=round(avg_loss, 4),
                         global_acc=round(overall_acc, 2),
                         macro_f1=round(min(base_acc, new_acc), 2),
@@ -650,6 +728,7 @@ class PersistentFlowerCoordinator:
                 f"(Base 4-Class {final_base_acc:.2f}% vs {VALIDATION_GATE_BASE_4CLS_MIN:.1f}%, "
                 f"New Class '{assigned_label}' {final_new_acc:.2f}% vs {VALIDATION_GATE_NEW_CLS_MIN:.1f}%)"
             )
+            gate_details = f"{gate_details} | {val_note}"
 
             ckpt_path_str: Optional[str] = None
             ckpt_sha: Optional[str] = None

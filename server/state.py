@@ -564,6 +564,7 @@ class ServerState:
                 raise RuntimeError("Các Edge Client đang tự train cho một nhãn khác, hãy chờ phiên đó hoàn tất.")
             self._retrain_in_progress = True
 
+        run_id: Optional[int] = None
         try:
             # Training runs ONLY on the Edge Clients: no Flower gRPC -> nobody can train.
             if not (self.enable_flower and self.flower.running):
@@ -650,11 +651,13 @@ class ServerState:
                 list(sib.get("anonymized_graphs", [])) for sib in sibling_incs
             ]
             raw_graph_dicts: List[Dict[str, Any]] = []
+            subgraph_groups: List[str] = []  # "<incident>:<OOD window>" -> Validation Gate holds out whole windows
             max_len = max((len(src) for src in sources), default=0)
             for idx_g in range(max_len):
-                for src in sources:
+                for src_idx, src in enumerate(sources):
                     if idx_g < len(src):
                         raw_graph_dicts.append(src[idx_g])
+                        subgraph_groups.append(f"{src_idx}:{int(src[idx_g].get('window_id', 0))}")
             serialized_graphs = [SerializedGraph.model_validate(g) for g in raw_graph_dicts]
 
             victim_client_ids = sorted(
@@ -677,6 +680,7 @@ class ServerState:
                     mitigation_family=str(inc.get("mitigation_family") or "generic"),
                     victim_client_ids=victim_client_ids,
                     anonymized_graphs=serialized_graphs,
+                    subgraph_groups=subgraph_groups,
                     base_train=base_train,
                     base_val=base_val,
                     prior_store=prior_store,
@@ -771,6 +775,22 @@ class ServerState:
             }
             self.ws.broadcast_from_thread("retrain_complete", result.model_dump())
             return result
+        except Exception as exc:
+            # e.g. a victim still under attack load refused to train: do not leave the run RUNNING
+            if run_id is not None:
+                with self.db.session() as s:
+                    run_rec = s.get(RetrainRunRecord, run_id)
+                    if run_rec and run_rec.status == "RUNNING":
+                        run_rec.status = "ABORTED"
+                        run_rec.gate_details = str(exc)
+                        run_rec.finished_at = datetime.now(timezone.utc)
+                if (self._live_retrain_progress or {}).get("run_id") == run_id:
+                    self._live_retrain_progress = {
+                        **self._live_retrain_progress,
+                        "status": "ABORTED",
+                        "error": str(exc),
+                    }
+            raise
         finally:
             self._retrain_in_progress = False
 

@@ -1,0 +1,1477 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ôn tập dạng cây — Đồ án TNver5</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#1d2430; --muted:#5d6878; --line:#d9dee6;
+  --accent:#2457c5; --accent-soft:#e8eefc; --ok:#1f8a4c; --ok-soft:#e3f4ea;
+  --warn:#b26a00; --warn-soft:#fff3dd; --bad:#b3261e; --bad-soft:#fde8e6;
+  --violet:#6a3fb5; --violet-soft:#efe8fb; --teal:#0f7a7a; --teal-soft:#e0f3f3;
+  --code-bg:#eef1f5; --hit:#fff1a8;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#14171c; --panel:#1c2027; --ink:#e4e8ee; --muted:#9aa5b4; --line:#2e3540;
+    --accent:#7aa2ff; --accent-soft:#1f2a44; --ok:#5cc98a; --ok-soft:#173326;
+    --warn:#f0b04a; --warn-soft:#3a2c12; --bad:#ff8a80; --bad-soft:#3d1d1b;
+    --violet:#b79cff; --violet-soft:#2b2340; --teal:#5fd0d0; --teal-soft:#123232;
+    --code-bg:#262c35; --hit:#5a4d00;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
+header{position:sticky;top:0;z-index:10;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 18px 8px}
+.hrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+h1{font-size:18px;margin:0 12px 0 0;font-weight:650}
+.sub{color:var(--muted);font-size:13px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.tools input[type=search]{flex:1 1 260px;min-width:200px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.prog{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-left:auto}
+.bar{width:160px;height:8px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--ok);transition:width .25s}
+main{max-width:1100px;margin:0 auto;padding:18px}
+.intro{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:16px}
+.intro h2{font-size:15px;margin:0 0 6px}
+.intro ol,.intro ul{margin:4px 0 4px 20px;padding:0}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:8px;margin:12px 0 18px}
+.chip{display:flex;gap:8px;align-items:flex-start;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;font-size:13px;line-height:1.35}
+.chip:hover{border-color:var(--accent)}
+.chip b{color:var(--accent);min-width:20px}
+.chip small{display:block;color:var(--muted);margin-top:2px}
+.chip.full{border-color:var(--ok);background:var(--ok-soft)}
+.tree{display:flex;flex-direction:column;gap:8px}
+details.node{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+details.node details.node{border-radius:8px}
+details.node>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-radius:10px}
+details.node>summary::-webkit-details-marker{display:none}
+details.node>summary::before{content:"▸";color:var(--muted);width:12px;flex:0 0 12px;transition:transform .15s}
+details.node[open]>summary::before{transform:rotate(90deg)}
+details.node>summary:hover{background:var(--accent-soft)}
+details.d0>summary{font-size:16px;font-weight:650}
+details.d1>summary{font-weight:600}
+.num{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:650;min-width:30px}
+.ttl{flex:1 1 auto}
+.tag{font-size:11px;font-weight:600;padding:1px 7px;border-radius:20px;white-space:nowrap}
+.t-hoi{background:var(--accent-soft);color:var(--accent)}
+.t-bay{background:var(--bad-soft);color:var(--bad)}
+.t-so{background:var(--teal-soft);color:var(--teal)}
+.t-code{background:var(--code-bg);color:var(--muted)}
+.t-tinh{background:var(--violet-soft);color:var(--violet)}
+.t-lech{background:var(--warn-soft);color:var(--warn)}
+.t-moi{background:var(--ok-soft);color:var(--ok)}
+.cnt{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px}
+.cnt.full{color:var(--ok);font-weight:600}
+.chk{width:20px;height:20px;border:2px solid var(--line);border-radius:6px;display:inline-flex;align-items:center;justify-content:center;margin-left:4px;flex:0 0 20px}
+.chk:hover{border-color:var(--ok)}
+.chk.done{background:var(--ok);border-color:var(--ok)}
+.chk.done::after{content:"✓";color:#fff;font-size:13px;font-weight:700}
+.content{padding:2px 14px 12px 30px}
+.children{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-left:10px;border-left:2px solid var(--line)}
+.body p{margin:6px 0}
+.body ul,.body ol{margin:6px 0 6px 20px;padding:0}
+.body li{margin:3px 0}
+.body table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13.5px}
+.body th,.body td{border:1px solid var(--line);padding:5px 7px;vertical-align:top;text-align:left}
+.body th{background:var(--accent-soft)}
+code{font-family:Consolas,"Cascadia Mono",Menlo,monospace;font-size:12.5px;background:var(--code-bg);padding:1px 5px;border-radius:5px;word-break:break-word}
+.src{font-size:12.5px;color:var(--muted);margin-top:6px}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);padding:6px 10px;border-radius:6px;margin:8px 0}
+.key{border-left:4px solid var(--accent);background:var(--accent-soft);padding:6px 10px;border-radius:6px;margin:8px 0}
+.trap{border-left:4px solid var(--bad);background:var(--bad-soft);padding:6px 10px;border-radius:6px;margin:8px 0}
+.qas{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.qa{border:1px dashed var(--line);border-radius:8px;padding:7px 10px;background:var(--bg)}
+.q{font-weight:600}
+.qmark{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--accent);border-radius:5px;padding:0 6px;margin-right:6px}
+details.ans>summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:3px;list-style:none}
+details.ans>summary::-webkit-details-marker{display:none}
+details.ans>summary::before{content:"▸ "}
+details.ans[open]>summary::before{content:"▾ "}
+.a{margin-top:4px;padding:6px 10px;border-left:3px solid var(--ok);background:var(--panel);border-radius:0 6px 6px 0}
+.a p{margin:4px 0}
+.hit>summary{background:var(--hit)!important}
+details.node.must{border:2px solid var(--bad)}
+.chip.must{border:2px solid var(--bad)}
+details.node.gloss{border:2px solid var(--teal)}
+.chip.gloss{border:2px solid var(--teal)}
+.chip.gloss b{color:var(--teal)}
+.easy{border-left:4px solid var(--ok);background:var(--ok-soft);padding:7px 11px;border-radius:6px;margin:8px 0}
+.easy::before{content:"Hiểu đơn giản: ";font-weight:700;color:var(--ok)}
+.g{border-bottom:1.5px dotted var(--teal);cursor:help}
+.g:hover,.g:focus{background:var(--teal-soft);outline:none}
+#gpop{position:absolute;z-index:50;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:8px 11px;font-size:13.5px;line-height:1.45}
+#gpop .gp-h{margin-bottom:3px}
+#gpop .gp-h i{color:var(--muted);font-size:12.5px}
+#gpop a{display:inline-block;margin-top:5px;color:var(--teal);font-size:12.5px}
+details.terms{margin:4px 0 8px;font-size:13.5px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+details.terms>summary{cursor:pointer;padding:5px 10px;color:var(--teal);font-weight:600;list-style:none}
+details.terms>summary::-webkit-details-marker{display:none}
+details.terms>summary::before{content:"▸ "}
+details.terms[open]>summary::before{content:"▾ "}
+details.terms ul{margin:0 10px 8px 26px;padding:0}
+details.terms li{margin:3px 0}
+.gl-link{color:var(--teal);text-decoration:none}
+.gi{color:var(--muted);font-style:italic}
+.gl{padding:6px 8px 8px;border-bottom:1px dashed var(--line);border-radius:6px}
+.gl:last-child{border-bottom:none}
+.gl .gh{margin:2px 0;font-size:15.5px}
+.gl .gh i{color:var(--muted);font-size:13.5px}
+.gl.flash{animation:glflash 1.8s ease-out}
+@keyframes glflash{0%{background:var(--hit)}100%{background:transparent}}
+@media print{ .g{border-bottom:none} #gpop,details.terms{display:none!important} }
+[hidden]{display:none!important}
+footer{color:var(--muted);font-size:12.5px;text-align:center;padding:20px}
+kbd{font-family:inherit;font-size:12px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px}
+@media print{
+  header{position:static}
+  .tools,.map,.chk{display:none}
+  details.node{break-inside:avoid-page}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <h1>Ôn tập dạng cây — TNver5</h1>
+    <span class="sub">Federated BotnetGAT + Graph XAI + FCIL cho IoT đa miền</span>
+    <div class="prog"><span id="progTxt">0/0 mục đã nắm</span><div class="bar"><i id="progBar"></i></div></div>
+  </div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Tìm (gõ không dấu cũng được), ví dụ: fidelity, gate, hmac, 113.092 …  phím /">
+    <button id="bOpen">Mở hết</button>
+    <button id="bClose">Thu gọn</button>
+    <button id="bAns">Hiện mọi đáp án</button>
+    <button id="bTodo">Chỉ mục chưa nắm</button>
+    <button id="bReset" title="Xóa toàn bộ dấu đã nắm">Xóa tiến độ</button>
+  </div>
+</header>
+<main>
+  <section class="intro">
+    <h2>Cách dùng để ôn thật kỹ</h2>
+    <ol>
+      <li>Đi theo thứ tự nhánh 1 → 12: đó là đường đi của dữ liệu (gói tin → đồ thị → mô hình → quyết định → giải thích → Cloud → mô hình mới).</li>
+      <li>Ở mỗi mục, <b>tự trả lời câu hỏi trước</b> rồi mới bấm "Xem đáp án". Nói thành tiếng như đang đứng trước hội đồng.</li>
+      <li>Chỉ tick ô <span class="chk" style="display:inline-flex;vertical-align:middle;width:16px;height:16px"></span> khi đã nói lại được bằng lời của mình mà không nhìn. Tiến độ lưu trong trình duyệt này.</li>
+      <li>Nhánh 13–17 dùng để tổng duyệt: kiểm thử, chỗ báo cáo lệch code, hội đồng giả lập, câu nói cần tránh và bài tính tay.</li>
+    </ol>
+    <p><b>Gặp chữ lạ (FCIL, OOD, KD, SOC…)?</b> Chữ có <span class="g" style="cursor:default">gạch chân chấm</span> là thuật ngữ: rê chuột hoặc bấm vào để xem nghĩa ngay tại chỗ. Đầu mỗi mục có khung "Từ cần biết trong mục này". Giải thích đầy đủ, kèm ví dụ đời thường, ở <b>nhánh A (Từ điển)</b>: nên đọc lướt một lượt trước.</p>
+    <p><b>Học nhánh 0 trước tiên:</b> ba câu thầy dặn học tủ (XAI giải quyết gì; gặp tấn công mới thì nhận ra Unknown thế nào; mở rộng K = 5, 6, 7 mà không quên). Mỗi câu có khung <b>Trả lời (học thuộc)</b>: 4 ý ngắn và một mẹo nhớ, nói trong khoảng 30 giây. Phần <b>Nếu thầy hỏi thêm</b> chỉ cần nắm ý; chi tiết kỹ thuật nằm ở các nhánh sau.</p>
+    <p><b>Nếu gấp, học theo thứ tự:</b> A (đọc lướt) → 0 → 1 → 2 → 3 → 6 → 7 → 10 → 14 → 15 → 16, rồi các nhánh còn lại.</p>
+    <p class="src">Nguồn đối chiếu ngày 22/12/2026: code nhánh <code>client-train-label-ui</code> (commit <code>2d18127</code>, 21/12/2026), báo cáo Word <code>BCBV_M10_TNver5_C4_Kali_v2.docx</code> (số liệu chạy Kali 20/12/2026), <code>data/staged_graphs/dataset_manifest.json</code>, <code>Doan.ipynb</code>. Khi báo cáo và code khác nhau, cây ghi rõ cả hai (nhãn <span class="tag t-lech">Lệch báo cáo</span>).</p>
+  </section>
+  <nav class="map" id="map"></nav>
+  <section class="tree" id="tree"></section>
+</main>
+<footer>Phím tắt: <kbd>/</kbd> tìm kiếm · <kbd>Esc</kbd> xóa tìm kiếm · bấm ô vuông bên phải tiêu đề để đánh dấu đã nắm.</footer>
+
+<script>
+/* ============================================================
+   NỘI DUNG CÂY ÔN TẬP
+   Mỗi nút: t = tiêu đề, tags = nhãn, b = nội dung HTML,
+   q = [[câu hỏi, đáp án], ...], c = nhánh con.
+   ============================================================ */
+/* ============================================================
+   TỪ ĐIỂN KHÁI NIỆM (nhánh A) — dùng chung cho bản web và bản in.
+   Mỗi mục: k = tên, full = tên đầy đủ / nghĩa, s = định nghĩa ngắn
+   (hiện khi rê chuột và trong khung "Từ cần biết"), d = hiểu thêm,
+   da = trong đồ án, m = các cách viết sẽ được nhận ra trong bài.
+   ============================================================ */
+const GG = [
+{ t:'Mạng máy tính cơ bản', intro:'Những khái niệm về mạng cần có để hiểu dữ liệu đầu vào của mô hình.',
+  q:[['Vì sao SYN flood và quét SYN thì Gateway không thấy, còn Slowloris thì thấy?', `SYN flood và quét SYN chỉ gửi SYN, không bao giờ hoàn tất bắt tay TCP, nên chưa có kết nối nào tới tầng ứng dụng; phải bắt gói (Scapy) mới thấy. Slowloris hoàn tất bắt tay rồi mới giữ yêu cầu HTTP dang dở, chiếm chỗ trong Pool của Gateway, nên Gateway thấy trực tiếp (Pool đầy, nhiều 503).`]],
+  items:[
+  { id:'ip', k:'Địa chỉ IP', full:'Internet Protocol address', s:`Địa chỉ của một thiết bị trên mạng, giống số nhà. Dạng IPv4 gồm 4 số, ví dụ 172.16.1.13.`, da:`Mỗi địa chỉ IP là một nút của đồ thị. IP bắt đầu bằng 10.0. là thiết bị nội bộ của miền, không bao giờ bị chặn. "IP thô" là IP chưa được băm; IP thô không bao giờ được gửi lên Cloud.`, m:['IP','IPv4','IP thô','địa chỉ IP'] },
+  { id:'flow', k:'Luồng mạng (flow)', full:'bản ghi luồng, FlowRecord', s:`Bản tóm tắt một lần trao đổi giữa hai địa chỉ IP: ai gửi, ai nhận, giao thức, tốc độ gói, thời lượng. Không chứa nội dung.`, d:`Giống bản kê cuộc gọi điện thoại: ghi số gọi, số nghe, gọi lúc nào, bao lâu, nhưng không ghi nội dung cuộc nói chuyện.`, da:`Mỗi luồng là một cạnh của đồ thị, có 10 đặc trưng (mục 2.2). Ở Nút Biên, Gateway hoặc Scapy sinh ra bản ghi luồng (FlowRecord). Chú ý: "luồng CPU" là chuyện khác hẳn (mục A.8).`, m:['luồng mạng','FlowRecord','bản ghi luồng'] },
+  { id:'packet', k:'Gói tin và payload', s:`Gói tin là mẩu dữ liệu nhỏ được gửi qua mạng. Payload là phần nội dung bên trong gói (nội dung trang web, mật khẩu…).`, da:`Đồ án chỉ dùng thông tin tóm tắt của luồng, không đọc và không gửi payload (kiểm toán INC-001: 0 byte payload).`, m:['payload','Payload','gói tin','bắt gói'] },
+  { id:'port', k:'Cổng (port)', s:`Số hiệu "cửa" của một dịch vụ trên một máy; một máy mở được nhiều dịch vụ ở nhiều cổng khác nhau.`, d:`Giống một tòa nhà (địa chỉ IP) có nhiều phòng (cổng): phòng 80 là web, phòng 22 là đăng nhập từ xa.`, da:`Cloud dùng cổng 8000, Flower 8080, giao diện các Nút Biên 8001–8003, IoT Gateway 9001–9003. Kẻ trinh sát dùng nmap dò xem cổng nào đang mở. Đừng nhầm với "Cổng kiểm định" (Gate, mục A.6).`, m:['port sweep'] },
+  { id:'tcpudp', k:'TCP và UDP', s:`Hai cách gửi dữ liệu. TCP phải bắt tay để mở kết nối trước và bảo đảm dữ liệu tới nơi. UDP gửi thẳng, không xác nhận.`, d:`TCP giống gọi điện: chờ người kia nhấc máy rồi mới nói. UDP giống phát tờ rơi: gửi đi, không biết người nhận có nhận được không.`, da:`Gateway nhận yêu cầu HTTP qua TCP và bản tin cảm biến qua UDP (hàng đợi 128 gói).`, m:['TCP','UDP'] },
+  { id:'syn', k:'Bắt tay TCP: SYN, ACK, RST', s:`Mở kết nối TCP gồm 3 bước: SYN ("tôi muốn kết nối") → SYN-ACK ("đồng ý") → ACK ("bắt đầu"). RST là tín hiệu từ chối hoặc cắt kết nối.`, d:`SYN flood: gửi hàng loạt SYN rồi không bao giờ gửi ACK, máy đích phải giữ rất nhiều kết nối dở dang. Quét SYN (nmap -sS): gửi SYN tới nhiều cổng, cổng nào trả lời là cổng đang mở.`, da:`Các kiểu này không bao giờ hoàn tất bắt tay nên tầng ứng dụng (Gateway) không thấy; phải bắt gói ở tầng L3/L4 bằng Scapy.`, m:['SYN','ACK','RST','bắt tay','SYN flood'] },
+  { id:'http', k:'HTTP và mã phản hồi', s:`HTTP là giao thức của web. Mỗi phản hồi có một mã: 200 = thành công, 401 = sai mật khẩu, 403 = bị cấm, 404 = không có trang này, 423 = tài khoản bị khóa, 500 = lỗi máy chủ, 503 = dịch vụ quá tải, không phục vụ được.`, d:`Một yêu cầu HTTP gồm phần đầu (header) và phần thân (body).`, da:`Số lần 503 là dấu hiệu dịch vụ bị hại thật (Slowloris: 36 lần 503). "Vẫn trả 200" nghĩa là dịch vụ chính vẫn sống sau khi chặn.`, m:['HTTP','503','200 OK','trả 200','header'] },
+  { id:'layer', k:'Tầng mạng L3, L4, L7', s:`Mạng được chia thành nhiều tầng: L3 là tầng địa chỉ IP, L4 là tầng TCP/UDP, L7 là tầng ứng dụng (HTTP).`, da:`Tấn công tầng thấp (SYN flood, quét SYN) chỉ thấy được khi bắt gói; tấn công tầng ứng dụng (Slowloris, dò mật khẩu) thấy được ngay tại Gateway.`, m:['L3/L4','L7','L4','L3'] },
+  { id:'iot', k:'IoT và miền IoT', full:'Internet of Things, Internet vạn vật', s:`IoT là các thiết bị nhỏ có nối mạng: cảm biến, camera, máy đo. Một miền là mạng riêng của một tổ chức.`, da:`Đồ án có 3 miền: smart_home (client1), smart_factory (client2), smart_hospital (client3); mỗi miền một Nút Biên.`, m:['IoT','smart_home','smart_factory','smart_hospital','đa miền'] },
+  { id:'gateway', k:'IoT Gateway, Pool, Body Buffer', s:`Gateway là cổng vào của một miền IoT: thiết bị và khách bên ngoài đều nói chuyện với miền qua đây. Pool là số chỗ kết nối cùng lúc (24); Body Buffer là số khe nhận phần thân yêu cầu (16).`, d:`Giống nhà hàng chỉ có 24 bàn: kín bàn thì khách thứ 25 bị từ chối (503).`, da:`Gateway của đồ án là chương trình có giới hạn tài nguyên thật để tấn công gây hại thật. Nó gửi số đo sức khỏe (telemetry: Pool đang dùng, số 503, CPU…) và là nơi áp luật chặn.`, m:['Gateway','IoT Gateway','IoTGateway','Pool','Connection Pool','Body Buffer','telemetry'] },
+  { id:'scapy', k:'Scapy và Npcap', s:`Scapy là thư viện Python để bắt và đọc gói tin; Npcap là trình điều khiển cho phép bắt gói trên Windows.`, da:`Bộ bắt gói Scapy (tùy chọn) phát hiện SYN flood và quét SYN mà Gateway không thấy. Thiếu Npcap hoặc quyền Administrator thì hệ thống chỉ dùng Gateway.`, m:['Scapy','Npcap'] },
+  { id:'nat', k:'NAT', full:'Network Address Translation', s:`Kỹ thuật cho nhiều thiết bị dùng chung một địa chỉ IP công khai.`, da:`Vì vậy chặn hẳn một IP có thể chặn luôn những thiết bị vô can đứng sau cùng NAT; đồ án mặc định chặn phẫu thuật thay vì chặn hẳn IP.`, m:['NAT'] },
+  { id:'localhost', k:'localhost và WAN', s:`localhost: các chương trình trên cùng một máy nói chuyện với nhau, gần như không có độ trễ mạng. WAN: mạng diện rộng thật, có độ trễ.`, da:`Toàn bộ thực nghiệm chạy trên một máy, nên số đo độ trễ chưa phản ánh mạng thật.`, m:['localhost','WAN'] }
+]},
+
+{ t:'Các kiểu tấn công và công cụ', intro:'Tên các lớp tấn công trong dữ liệu, trong thực nghiệm và trong hồ sơ MITRE.',
+  q:[['Kể 4 lớp gốc, mỗi lớp một câu giải thích.', `Normal: lưu lượng bình thường. DoS: một nguồn làm dịch vụ quá tải. DDoS: nhiều nguồn cùng làm quá tải. Reconnaissance: dò quét xem máy nào, cổng nào đang mở để chuẩn bị tấn công.`],
+     ['Slowloris làm sập dịch vụ bằng cách nào mà không cần nhiều băng thông?', `Chiếm chỗ chứ không làm nghẽn đường truyền: mở nhiều kết nối, mỗi kết nối gửi header nhỏ giọt để không bị đóng. Gateway chỉ có 24 chỗ kết nối; khi bị chiếm hết, khách thật nhận 503.`]],
+  items:[
+  { id:'botiot', k:'Botnet, tập Bot-IoT (UNSW)', s:`Botnet là mạng các máy bị chiếm quyền để cùng tấn công. Bot-IoT là bộ dữ liệu công khai do UNSW (Úc) thu, ghi lưu lượng botnet trong mạng IoT.`, da:`Mô hình gốc học trên bản "10 đặc trưng tốt nhất" của Bot-IoT với 4 lớp gốc: Normal, DDoS, DoS, Reconnaissance.`, m:['botnet','Bot-IoT','UNSW'] },
+  { id:'normal', k:'Normal', s:`Lưu lượng bình thường, không phải tấn công. Là một trong 4 lớp gốc.`, da:`Bot-IoT chỉ có 477 luồng Normal, ít hơn hẳn các lớp tấn công (mục 2.1). "Nền Normal" là phần luồng bình thường trộn trong một cửa sổ.`, m:['Normal'] },
+  { id:'dos', k:'DoS và DDoS', full:'(Distributed) Denial of Service, từ chối dịch vụ', s:`Làm dịch vụ quá tải để người dùng thật không dùng được. DoS từ một nguồn; DDoS từ nhiều nguồn cùng lúc.`, d:`Giống một người (DoS) hay cả đám đông (DDoS) đứng chắn cửa hàng để khách thật không vào được.`, da:`Là 2 trong 4 lớp gốc. Ở Kịch bản 1, DoS bằng hping3 (SYN flood) được nhận diện nhờ Scapy.`, m:['DoS','DDoS'] },
+  { id:'recon', k:'Reconnaissance (Recon)', full:'trinh sát, quét', s:`Bước dò thám trước khi tấn công: kẻ tấn công quét xem máy nào đang sống, cổng nào đang mở.`, d:`Giống kẻ trộm đi thử từng cửa xem cửa nào không khóa.`, da:`Lớp gốc thứ tư. Ở Kịch bản 1, nmap -sS quét 6 cổng → mô hình nhận ra Recon 93,6% và chặn đúng máy Kali.`, m:['Reconnaissance','Recon'] },
+  { id:'slowloris', k:'Slowloris và Slow POST', s:`Tấn công từ chối dịch vụ kiểu "chậm": mở nhiều kết nối rồi gửi phần đầu (header) của yêu cầu HTTP nhỏ giọt, giữ chỗ mãi không xong. Slow POST làm tương tự với phần thân (body).`, d:`Giống một nhóm khách vào chiếm hết bàn nhà hàng rồi gọi món cực chậm, không ăn cũng không về; khách thật không còn bàn.`, da:`Là "tấn công mới" của Kịch bản 2: Kali dùng slowhttptest mở 60 kết nối, chiếm hết 24 chỗ của Pool, 36 lần 503. Sau khi SOC gán nhãn, Slowloris thành lớp thứ 5.`, m:['Slowloris','Slow POST','SlowHTTP_Slowloris'] },
+  { id:'brute', k:'BruteForce', full:'dò mật khẩu', s:`Thử mật khẩu liên tục cho tới khi đúng.`, da:`Lớp thứ 6 trong ca kiểm thử e2e (mở rộng 5 → 6). Gateway nhận ra qua nhiều lần đăng nhập sai (401) hoặc tài khoản bị khóa (423).`, m:['BruteForce','dò mật khẩu'] },
+  { id:'otheratk', k:'UDP flood, HTTP flood, Fuzzing, Injection', s:`UDP flood: bắn ồ ạt gói UDP làm rớt bản tin cảm biến. HTTP flood: gửi ồ ạt yêu cầu web làm CPU quá tải. Fuzzing: dồn dập gọi các đường dẫn ngẫu nhiên để dò trang ẩn (nhiều lỗi 404). Injection: chèn mã độc vào dữ liệu gửi lên (gây lỗi 500).`, da:`Cùng Slowloris, Slow POST và BruteForce, đây là 7 hình thái tấn công mở rộng mà Gateway có luật nhận diện và Cloud có hồ sơ MITRE.`, m:['UDP flood','HTTP flood','Fuzzing','Injection','tiêm mã'] },
+  { id:'zeroday', k:'Zero-day, tấn công lạ', s:`Kiểu tấn công chưa từng biết, chưa có trong dữ liệu huấn luyện, nên mô hình chưa có lớp nào cho nó.`, da:`Đồ án không khẳng định phát hiện được mọi zero-day. Điều chứng minh được: vòng phát hiện → học lại → phòng thủ chạy trọn vẹn với Slowloris.`, m:['zero-day','tấn công lạ','tấn công mới','ZERO_DAY_CLUSTER'] },
+  { id:'kali', k:'Kali Linux, nmap, hping3, slowhttptest', s:`Kali là hệ điều hành chuyên dùng để kiểm thử xâm nhập. nmap dùng để quét cổng; hping3 tạo gói tin tùy ý (dùng để SYN flood); slowhttptest tạo tấn công Slowloris.`, da:`Máy ảo Kali (172.16.1.13) đóng vai kẻ tấn công thật trong Chương 4.`, m:['Kali','Kali Linux','nmap','hping3','slowhttptest'] }
+]},
+
+{ t:'Đồ thị và mô hình học máy', intro:'Những khái niệm học máy cần để hiểu BotnetGAT học và đoán thế nào.',
+  q:[['Logit, softmax và độ tin cậy liên quan với nhau thế nào?', `Logit là điểm thô cho từng lớp; softmax đổi các điểm đó thành phần trăm cộng lại 100%; độ tin cậy là phần trăm lớn nhất. Vì softmax luôn chia hết 100% cho các lớp đã biết, độ tin cậy cao không có nghĩa mẫu đó quen thuộc.`],
+     ['Một epoch khác một vòng FL thế nào?', `Epoch là một lượt mô hình học hết dữ liệu của một client. Vòng FL là một lượt của cả hệ thống: Cloud gửi mô hình, mỗi client học vài epoch, gửi trọng số về, Cloud gộp. Ví dụ học lớp mới mặc định là 5 vòng × 3 epoch.`]],
+  items:[
+  { id:'graph', k:'Đồ thị, nút, cạnh, đa cạnh', s:`Đồ thị là tập điểm (nút) nối với nhau bằng mũi tên (cạnh). Ở đây nút = địa chỉ IP, cạnh = một luồng mạng từ IP này tới IP kia. Đa cạnh: hai IP trao đổi nhiều luồng thì có nhiều cạnh song song.`, d:`Giống sơ đồ "ai gọi điện cho ai" trong vài giây.`, da:`Mỗi đồ thị có 4 đặc trưng cho mỗi nút, 10 đặc trưng cho mỗi cạnh và một nhãn cho cả đồ thị.`, m:['đa cạnh'] },
+  { id:'window', k:'Cửa sổ (window)', s:`Một nhóm 35–50 luồng gần nhau về thời gian, gom thành một đồ thị để mô hình xét một lần.`, da:`Ở Nút Biên, mỗi cửa sổ live lấy tối đa 48 luồng; mô hình cho một nhãn cho cả cửa sổ chứ không cho từng luồng.`, m:['cửa sổ'] },
+  { id:'feature', k:'Đặc trưng (feature) và chuẩn hóa (scaler)', s:`Đặc trưng là các con số mô tả đối tượng (tốc độ gói, thời lượng…). Chuẩn hóa (StandardScaler) đưa mọi đặc trưng về cùng một thang: trừ trung bình rồi chia độ lệch chuẩn.`, da:`Mỗi client có scaler riêng, khớp chỉ trên dữ liệu train của nó, để không rò rỉ thông tin từ tập test.`, m:['đặc trưng','StandardScaler','scaler'] },
+  { id:'statenum', k:'state_number', s:`Mã số trạng thái giao dịch của một luồng, một trong 10 đặc trưng.`, da:`Ở Nút Biên, Gateway gán giá trị này theo quy tắc cho từng hình thái (Slowloris = 8,0; BruteForce = 7,0). Đây là lý do số liệu live tách rõ một phần là do thiết kế (bẫy B2).`, m:['state_number'] },
+  { id:'param', k:'Tham số (trọng số), tensor', s:`Mô hình là một hàm toán học có rất nhiều con số điều chỉnh được, gọi là tham số hay trọng số. Huấn luyện là tìm bộ tham số cho kết quả đúng. Tensor là mảng số nhiều chiều để chứa dữ liệu và tham số.`, da:`BotnetGAT có 113.092 tham số chia vào 28 tensor. File mô hình (.pth) chính là các tham số đó. Học liên kết gửi đi các tham số này, không gửi dữ liệu.`, m:['tham số','trọng số','tensor'] },
+  { id:'train', k:'Huấn luyện: epoch, batch, tốc độ học, gradient', s:`Huấn luyện = cho mô hình xem dữ liệu có đáp án rồi sửa tham số dần dần. Một epoch là một lượt xem hết dữ liệu. Batch là số mẫu xem trong một lần sửa. Tốc độ học (learning rate, lr) là mức sửa mạnh hay nhẹ. Gradient cho biết hướng sửa.`, d:`Giống học sinh làm bài rồi so đáp án: tốc độ học lớn thì sửa mạnh tay (nhanh nhưng dễ quên cái cũ), nhỏ thì sửa nhẹ. AdamW và Adam là các thuật toán sửa tham số phổ biến.`, da:`Khi học lớp mới, phần thân mô hình học rất chậm (3,6·10⁻⁵) để giữ kiến thức cũ, còn tầng đầu ra học nhanh hơn (3·10⁻³).`, m:['epoch','batch','tốc độ học','gradient','AdamW','Adam','lr','backbone_lr','head_lr','lr_scale'] },
+  { id:'loss', k:'Hàm mất mát (loss), CE', full:'Cross-Entropy', s:`Hàm mất mát là "điểm phạt" khi mô hình đoán sai; huấn luyện là làm điểm phạt nhỏ dần. CE (Cross-Entropy) là điểm phạt chuẩn của bài toán phân loại: xác suất cho lớp đúng càng cao thì phạt càng ít.`, da:`Khi học lớp mới, đồ án cộng thêm các khoản phạt khác vào CE để chống quên (mục A.6, mục 10.4).`, m:['hàm mất mát','loss','CE','CrossEntropy'] },
+  { id:'class', k:'Lớp (class), K', s:`Lớp là một loại nhãn mà mô hình phải chọn (Normal, DDoS, DoS, Reconnaissance…). K là số lớp hiện có.`, d:`Chữ "lớp" trong tài liệu còn có nghĩa khác: tầng của mạng nơ-ron (lớp chiếu, lớp đầu ra) hoặc "lớp bảo vệ". Đọc theo ngữ cảnh.`, da:`Mô hình gốc có K = 4; học Slowloris thì K = 5; học BruteForce thì K = 6.`, m:['K = 4','K = 5','K = 6','K = 5, 6, 7','K+1'] },
+  { id:'baseclass', k:'Lớp gốc, lớp mới, lớp mở rộng', s:`Lớp gốc là 4 lớp ban đầu (Normal, DDoS, DoS, Reconnaissance). Lớp mới là lớp đang được học thêm. Lớp mở rộng là các lớp đã học thêm từ trước (ví dụ Slowloris khi đang học lớp thứ 6).`, m:['lớp gốc','lớp mới','lớp mở rộng','lớp cũ'] },
+  { id:'gnn', k:'GNN', full:'Graph Neural Network, mạng nơ-ron đồ thị', s:`Mạng nơ-ron làm việc trực tiếp trên đồ thị: mỗi nút tổng hợp thông tin từ các nút hàng xóm (truyền thông điệp), nên học được "ai nói chuyện với ai, nhiều đến đâu".`, d:`GCN và GraphSAGE là các loại GNN khác, gộp hàng xóm theo trọng số cố định hoặc lấy trung bình.`, da:`Tấn công có hình dạng (DDoS là nhiều nguồn dồn về một đích; quét là một nguồn tỏa ra nhiều cổng). GNN bắt được hình dạng đó; mô hình dạng bảng xét từng luồng riêng lẻ thì không.`, m:['GNN','truyền thông điệp','GCN','GraphSAGE','SAGE'] },
+  { id:'gat', k:'Cơ chế chú ý, GAT, GATv2', full:'Graph Attention Network', s:`Cơ chế chú ý (attention) cho mỗi nút tự học nên "lắng nghe" hàng xóm nào nhiều hơn: mỗi cạnh có một trọng số chú ý α. GAT là GNN dùng chú ý; GATv2 là bản cải tiến, mức chú ý phụ thuộc cả nút đang nghe (chú ý động).`, d:`Giống người quản lý nhận báo cáo từ nhiều người: không nghe đều mọi người mà tập trung vào người có tin bất thường. Một head là một "người nghe" độc lập; 4 head là 4 cách chú ý song song.`, da:`BotnetGAT dùng 2 tầng GATv2Conv, tầng đầu có 4 head. Trọng số chú ý là nguyên liệu của Attention Rollout (mục A.5).`, m:['GATv2','GAT','GATv2Conv','attention','chú ý','head','α'] },
+  { id:'botnetgat', k:'BotnetGAT', s:`Tên mô hình của đồ án: mạng GATv2 hai tầng, nhận một đồ thị luồng và trả về một nhãn cho cả đồ thị.`, da:`113.092 tham số với 4 lớp; file gốc fed_gat_global_model_4cls.pth (bản v1).`, m:['BotnetGAT'] },
+  { id:'logit', k:'Logit, softmax, độ tin cậy', s:`Logit là điểm thô mô hình cho từng lớp. Softmax đổi các điểm đó thành phần trăm cộng lại đúng 100%. Phần trăm lớn nhất gọi là độ tin cậy (confidence).`, d:`Softmax luôn chia hết 100% cho các lớp đã biết, nên kể cả với thứ chưa từng thấy nó vẫn có thể ra "99%" cho một lớp nào đó. Đây là lý do cần phát hiện OOD.`, m:['logit','logits','softmax','độ tin cậy'] },
+  { id:'embed', k:'Vector nhúng và gộp (pooling)', full:'embedding; mean pool, max pool', s:`Vector nhúng là bản tóm tắt cả đồ thị thành một dãy 128 con số. Gộp (pooling) là cách nén các nút thành một vector: mean lấy trung bình, max giữ giá trị lớn nhất.`, d:`Mean nắm bức tranh chung; max giữ lại một đột biến nhỏ (vài luồng tấn công lẫn trong nhiều luồng nền). "Gộp kép" là dùng cả hai rồi nối lại (ký hiệu ‖ là phép nối).`, da:`Vector nhúng 128 chiều là không gian thứ nhất mà bộ phát hiện OOD dùng để đo khoảng cách.`, m:['vector nhúng','embedding','mean pool','max pool','gộp kép','pooling'] },
+  { id:'blocks', k:'Các tầng nhỏ: Linear, ELU, ReLU, LayerNorm, dropout, bias, xavier', s:`Các viên gạch của mạng nơ-ron. Linear: nhân ma trận. ELU, ReLU, LeakyReLU: hàm phi tuyến giúp mạng học được quan hệ phức tạp. LayerNorm: giữ các con số ở thang ổn định. Dropout: tắt ngẫu nhiên một phần khi học để chống học vẹt. Bias: số cộng thêm. Xavier: cách khởi tạo tham số ngẫu nhiên hợp lý.`, d:`relu(x) = max(0, x): chỉ giữ phần dương. Trong hàm phạt, relu(a − b) nghĩa là "chỉ phạt khi a vượt b".`, m:['Linear','ELU','ReLU','LeakyReLU','LayerNorm','dropout','bias','xavier','xavier_uniform','relu'] },
+  { id:'metric', k:'Độ chính xác, recall, precision, F1, ROC-AUC', s:`Độ chính xác (accuracy): tỉ lệ đoán đúng. Recall: trong các mẫu thật của một lớp, tìm ra được bao nhiêu. Precision: trong các mẫu bị đoán là lớp đó, đúng bao nhiêu. F1: trung bình điều hòa của recall và precision; Macro F1: trung bình F1 của các lớp. ROC-AUC: khả năng xếp mẫu đúng lên trên mẫu sai (1 là hoàn hảo).`, m:['recall','precision','Macro F1','F1','ROC-AUC','độ chính xác','ma trận nhầm lẫn'] },
+  { id:'split', k:'Train, validation, test, rò rỉ dữ liệu, seed', s:`Dữ liệu chia làm phần để học (train), phần để chọn và kiểm tra (validation, val) và phần để chấm cuối cùng (test). Rò rỉ dữ liệu là khi thông tin của phần test lọt vào lúc học, làm điểm đẹp giả. Seed là số khởi động bộ sinh ngẫu nhiên; cùng seed thì kết quả lặp lại.`, da:`Đồ án dùng seed 42, chia 75% train / 25% test trong mỗi client, scaler khớp chỉ trên train.`, m:['validation','val','rò rỉ','seed','Global test','tập test'] },
+  { id:'ablation', k:'Ablation', s:`Thí nghiệm bỏ đi (hoặc thay thế) một thành phần để đo xem nó đóng góp bao nhiêu.`, da:`Đồ án mới có Pure_Attention_Rollout làm ablation cho XAI; chưa có ablation cho max pool, GATv2 hay từng thành phần OOD. Phải tự nói là hạn chế.`, m:['ablation'] },
+  { id:'noniid', k:'Non-IID, lệch phân phối', s:`Dữ liệu ở các client không giống nhau (khác loại lưu lượng, khác tỉ lệ nhãn). Đây là tình huống thường gặp và khó trong học liên kết.`, da:`Client3 nhận đoạn dữ liệu cuối theo thời gian nên lệch nhiều nhất (độ chính xác 88,75%). Lệch nhãn kiểu Dirichlet là một cách mô phỏng Non-IID mà đồ án chưa làm.`, m:['Non-IID','lệch phân phối','Dirichlet'] },
+  { id:'version', k:'Checkpoint, phiên bản v1, v2, v3', s:`Checkpoint là file lưu toàn bộ tham số mô hình (đuôi .pth). v1 là mô hình gốc 4 lớp; v2 là bản 5 lớp sau khi học Slowloris; v3 là v2 sau thêm 2 vòng FedAvg. v(t) là phiên bản hiện tại trước khi cập nhật.`, m:['checkpoint','v1','v2','v3','v(t)','ModelVersion'] },
+  { id:'tools', k:'PyTorch, PyG, GPU, CPU, Colab', s:`PyTorch là thư viện học sâu; PyG (PyTorch Geometric) là phần mở rộng cho mạng nơ-ron đồ thị. GPU là chip tính song song, rất nhanh cho học sâu; CPU là bộ xử lý thường. Colab là dịch vụ máy có GPU của Google.`, da:`v1 được huấn luyện trên Colab (GPU T4); mọi thứ còn lại chạy bằng CPU trên một laptop.`, m:['PyTorch','PyG','GPU','CPU','Colab'] }
+]},
+
+{ t:'Phát hiện tấn công lạ (OOD)', intro:'Các khái niệm để trả lời câu 0.2: làm sao nhận ra một cuộc tấn công là mới.',
+  q:[['Giải thích OOD cho một người không học công nghệ thông tin.', `Mô hình giống người thu ngân chỉ quen 4 loại tiền. Phát hiện OOD là khả năng nói "tờ này không phải loại nào tôi biết" thay vì chọn đại một loại. Hệ thống làm việc đó bằng cách đo cửa sổ mới cách xa "vùng quen thuộc" của từng loại bao nhiêu, rồi chỉ báo sự cố khi điều lạ đó kèm thiệt hại thật.`]],
+  items:[
+  { id:'ood', k:'OOD và In-Distribution', full:'Out-of-Distribution, "ngoài phân phối"', s:`In-Distribution (ID): mẫu giống những gì mô hình đã học. OOD: mẫu nằm ngoài vùng đã học, tức là lạ.`, d:`Giống người thu ngân chỉ quen 4 loại tiền. Đưa một tờ ngoại tệ, nếu bắt buộc chọn 1 trong 4 loại thì người đó vẫn chọn đại; người giỏi sẽ nói "tờ này lạ, tôi chưa thấy bao giờ". Phát hiện OOD là dạy hệ thống nói được câu đó.`, da:`Cửa sổ OOD được gắn nhãn Unknown_OOD và không bị chặn ngay; kèm suy giảm thật thì mới thành sự cố.`, m:['OOD','In-Distribution','In-Dist','ID','ngoài phân phối'] },
+  { id:'unknown', k:'Unknown_OOD', s:`Nhãn mà hệ thống gắn cho cửa sổ bị coi là lạ. Con số % đi kèm (ví dụ 99,1%) là softmax của lớp đã biết gần nhất, không phải mức chắc chắn rằng cửa sổ đó lạ.`, m:['Unknown_OOD','UNKNOWN_OOD','Unknown'] },
+  { id:'proto', k:'Nguyên mẫu (prototype) và bán kính', s:`Nguyên mẫu của một lớp là điểm "trung tâm" của các mẫu thuộc lớp đó. Bán kính là khoảng cách xa nhất vẫn được coi là "thuộc lớp"; xa hơn bán kính là đáng ngờ.`, d:`Giống vẽ trên bản đồ cho mỗi lớp một vòng tròn: tâm là trung bình, bán kính đủ lớn để bao 97% mẫu đã học rồi nới thêm một chút (biên 1,28 hoặc 1,32). Rơi ra ngoài mọi vòng tròn là lạ.`, da:`Mỗi lớp có 2 nguyên mẫu, ở 2 không gian. Nút Biên tự tính rồi Cloud gộp lại; sau mỗi lần qua Cổng kiểm định thì tính lại.`, m:['nguyên mẫu','bán kính','prototype'] },
+  { id:'space', k:'Không gian nhúng và không gian hành vi', s:`Hai cách đo "giống hay khác". Không gian nhúng là 128 con số do mô hình tạo ra (mô hình thấy gì). Không gian hành vi là 10 đặc trưng luồng gốc (lưu lượng thực sự trông thế nào), không phụ thuộc mô hình.`, d:`Dùng cả hai để bên này bù cho bên kia: mô hình có thể "ép" mẫu lạ về gần một lớp cũ, nhưng hành vi lưu lượng thì không bị ép.`, m:['không gian nhúng','không gian hành vi','hai không gian','không gian kép','vector hành vi','hành vi'] },
+  { id:'dist', k:'Khoảng cách cosine và L2', s:`Hai cách đo khoảng cách giữa hai dãy số. Cosine so hướng (0 là cùng hướng, càng lớn càng khác). L2 (Euclid) là khoảng cách đường thẳng thông thường.`, m:['cosine','L2','Euclid'] },
+  { id:'dsym', k:'Ký hiệu d_cos, d_beh, r_cos, r_beh', s:`d_cos: khoảng cách cosine từ cửa sổ tới nguyên mẫu của lớp được dự đoán. d_beh: khoảng cách L2 tới nguyên mẫu hành vi gần nhất. r_cos, r_beh: bán kính tương ứng. d lớn hơn r nghĩa là vượt ra ngoài vùng quen thuộc.`, d:`INC-001: d_cos = 0,291 > r_cos = 0,199 và d_beh = 4,10 > r_beh = 2,56 → vượt cả hai.`, m:['d_cos','d_beh','r_cos','r_beh'] },
+  { id:'quantile', k:'Phân vị (quantile)', s:`Phân vị 97% là giá trị mà 97% dữ liệu nằm dưới nó.`, d:`Ví dụ 100 học sinh: phân vị 97% chiều cao là chiều cao mà chỉ 3 bạn cao hơn.`, m:['phân vị'] },
+  { id:'entropy', k:'Entropy và bất định', s:`Entropy đo mức phân vân của mô hình: chia đều xác suất cho các lớp thì entropy cao (không biết chọn lớp nào); dồn hết vào một lớp thì entropy thấp. "Bất định cao" nghĩa là mô hình đang phân vân.`, da:`Entropy chuẩn hóa > 0,85 hoặc năng lượng vượt ngưỡng thì coi là bất định cao.`, m:['entropy','bất định'] },
+  { id:'energy', k:'Năng lượng (energy score)', s:`Một điểm tính từ toàn bộ logit: E = −logsumexp(logit). Mẫu quen thuộc cho logit lớn nên E thấp; mẫu lạ cho E cao hơn.`, da:`Ngưỡng năng lượng = phân vị 98% trên dữ liệu đã học + 1,5 (theo Liu và cộng sự 2020).`, m:['năng lượng','energy score','energy','logsumexp'] },
+  { id:'dual', k:'Điều kiện kép', s:`Chỉ mở sự cố khi có đồng thời hai bằng chứng: (1) có cửa sổ OOD trong 15 giây gần nhất và (2) Gateway bị suy giảm thật.`, d:`Giống chuông báo cháy chỉ kêu khi vừa có khói vừa có nhiệt: tránh báo động giả từ một bằng chứng đơn lẻ (thiết bị mới cắm vào có thể lạ nhưng không gây hại).`, m:['điều kiện kép'] },
+  { id:'impact', k:'Suy giảm thật và TriggerType', s:`Dấu hiệu dịch vụ thật sự bị hại, đo tại Gateway: Pool ≥ 80% kéo dài ≥ 3 giây, 503 ≥ 40%, rớt UDP ≥ 35%, CPU ≥ 90%… Mỗi dấu hiệu có một tên loại (TriggerType), ví dụ SERVICE_EXHAUSTION là "dịch vụ cạn chỗ".`, m:['suy giảm','TriggerType','SERVICE_EXHAUSTION','RESOURCE_SATURATION','BODY_BUFFER_EXHAUSTION','BODY_BUFFER','AUTH_COMPROMISED','AUTH_LOCKOUT','APP_INJECTION_PROBE','ENDPOINT_ENUMERATION_ABUSE','HTTP_COMPUTE_FLOOD'] },
+  { id:'auroc', k:'AUROC, FPR95', s:`Hai chỉ số chuẩn để chấm bộ phát hiện OOD. AUROC đo khả năng tách mẫu lạ khỏi mẫu quen (1 là hoàn hảo, 0,5 là đoán mò). FPR95 là tỉ lệ báo nhầm khi đã bắt được 95% mẫu lạ (càng thấp càng tốt).`, da:`Đồ án chưa đo hai chỉ số này; phải tự nói là hạn chế.`, m:['AUROC','FPR95','FPR','TPR'] },
+  { id:'sigtrust', k:'Ghi đè bằng chữ ký Scapy', s:`Khi Scapy đã thấy rõ dấu hiệu (chữ ký) SYN flood hoặc quét SYN của lớp gốc, hệ thống tin luật đó hơn mô hình: coi cửa sổ là lớp đó với độ tin cậy ít nhất 0,90, dù mô hình nói OOD.`, m:['chữ ký'] }
+]},
+
+{ t:'Giải thích mô hình (XAI)', intro:'Các khái niệm để trả lời câu 0.1: XAI làm gì và đo thế nào.',
+  q:[['Fidelity+ và Fidelity− khác nhau thế nào, cái nào cao là tốt?', `Fidelity+ đo khi bỏ phần giải thích đi thì xác suất tụt bao nhiêu: cao là tốt (phần đó cần thiết). Fidelity− đo khi chỉ giữ phần giải thích thì xác suất tụt bao nhiêu: gần 0 là tốt (phần đó đủ). Không bao giờ nói "Fidelity− cao là tốt".`]],
+  items:[
+  { id:'xai', k:'XAI, Graph XAI', full:'Explainable AI, AI có thể giải thích', s:`Kỹ thuật chỉ ra vì sao mô hình đưa ra một quyết định. Với đồ thị (Graph XAI) là chỉ ra cạnh nào, nút nào quan trọng nhất cho quyết định đó.`, d:`Mô hình chỉ nói "cửa sổ này là DoS"; XAI giống chiếc bút dạ quang tô lên những luồng đã khiến mô hình nói vậy.`, m:['XAI','Graph XAI'] },
+  { id:'subgraph', k:'Đồ thị con, cắt tỉa, G và G_S', s:`Phương pháp XAI chấm cho mỗi cạnh một điểm từ 0 đến 1. Các cạnh điểm cao tạo thành đồ thị con G_S (phần giải thích). G là đồ thị đầy đủ; G ∖ G_S là G đã bỏ phần giải thích. Cắt tỉa là chỉ giữ lại đồ thị con.`, da:`Ở Nút Biên, đồ thị con giữ các cạnh điểm ≥ 0,52, ít nhất 4 cạnh, nhiều nhất 55% số cạnh. INC-001 giữ 36/210 cạnh.`, m:['đồ thị con','cắt tỉa','G_S'] },
+  { id:'rollout', k:'Attention Rollout (Pure_Attention_Rollout)', s:`Lấy trọng số chú ý α của từng tầng GATv2 rồi "nhân dồn" qua các tầng để xem thông tin từ cạnh nào chảy tới kết quả nhiều nhất.`, da:`Bản thuần (Pure_Attention_Rollout) chỉ dùng làm mốc so sánh vì kém nhất: khi nhiều cạnh cùng đổ về một nút, softmax chia nhỏ điểm nên cạnh tấn công trông không quan trọng.`, m:['Attention Rollout','Pure_Attention_Rollout','Pure Attention Rollout','rollout'] },
+  { id:'hybrid', k:'Hybrid_Rollout', s:`Phương pháp giải thích chạy live ở Nút Biên: điểm mỗi cạnh = 35% từ chú ý GATv2 + 65% từ việc luồng đó khác lưu lượng Normal trung bình (NORMAL_STD_BASELINE) bao xa.`, d:`65% điểm không đi qua mô hình mà là một quy tắc kinh nghiệm (heuristic), nên không được gọi nó là "Attention Rollout thuần". Bù lại nhanh (~3,7 ms) và ổn định.`, da:`Dùng để chọn IP cần chặn và cắt tỉa đồ thị con gửi Cloud; trộn 50/50 với GNNExplainer trong báo cáo sự cố.`, m:['Hybrid_Rollout','Hybrid','NORMAL_STD_BASELINE','đường cơ sở','heuristic'] },
+  { id:'gnnexp', k:'GNNExplainer (Dual-Objective)', s:`Phương pháp giải thích bằng cách học một "mặt nạ" che bớt cạnh: tìm tập cạnh nhỏ mà chỉ giữ chúng thì mô hình vẫn đoán vậy (tính đủ), bỏ chúng đi thì mô hình đổi ý (tính cần).`, d:`Dual-Objective là bản của đồ án, tối ưu cả hai mục tiêu cùng lúc. Trung thực nhất nhưng chậm (~750 ms mỗi đồ thị) vì phải chạy mô hình hàng trăm lượt.`, da:`Chỉ chạy một lần khi đóng gói báo cáo sự cố (80 epoch) và trong benchmark (120 epoch), không chạy live.`, m:['GNNExplainer','Dual-Objective','Dual-Obj','mặt nạ','tính đủ','tính cần'] },
+  { id:'gradx', k:'Edge_GradXInput (đã bỏ)', s:`Phương pháp giải thích nhân gradient với đầu vào. Đã bỏ ngày 21/12/2026 vì trên cửa sổ live gần như 0% điểm rơi vào kẻ tấn công thật.`, da:`Báo cáo Word vẫn dùng nó cho tấn công đã biết (Bảng 4.6, Hình 4.5–4.7): xem nhánh 14.`, m:['Edge_GradXInput'] },
+  { id:'fidelity', k:'Fidelity+ và Fidelity−', s:`Hai thước đo độ trung thực của giải thích. Fidelity+ = xác suất tụt bao nhiêu khi bỏ phần giải thích đi (cao là tốt: phần đó cần thiết). Fidelity− = xác suất tụt bao nhiêu khi chỉ giữ phần giải thích (gần 0 là tốt: phần đó đủ).`, d:`Ví dụ P(G) = 0,95; bỏ G_S còn 0,15; chỉ giữ G_S được 0,93 → Fidelity+ = 0,80; Fidelity− = 0,02: giải thích vừa cần vừa đủ.`, da:`Định nghĩa theo Yuan và cộng sự (TPAMI 2022) và thư viện PyG. Viết tắt: F+ và F−.`, m:['Fidelity','Fidelity+','Fidelity−','Fidelity±','F+','F−'] },
+  { id:'sparsity', k:'Sparsity và HitRate', s:`Sparsity = tỉ lệ cạnh bị loại khỏi phần giải thích (cao là giải thích gọn). HitRate = tỉ lệ cạnh tấn công thật mà phần giải thích tìm ra, giống recall; "cạnh tấn công thật" lấy theo nhãn edge_y của bộ dữ liệu.`, d:`Phải đọc hai chỉ số cùng nhau và cùng Fidelity: chọn hết mọi cạnh thì HitRate 100% nhưng Sparsity bằng 0.`, m:['Sparsity','HitRate','edge_y'] },
+  { id:'bench', k:'Benchmark XAI', s:`Phép đo so sánh các phương pháp giải thích trên cùng dữ liệu: mỗi miền 12 đồ thị tấn công được đoán đúng, đo Fidelity±, Sparsity, HitRate và thời gian chạy. "Cloud compute" là thời gian tính ở Cloud; "Cloud E2E" là thời gian trọn vòng gửi qua HTTP tới Cloud rồi nhận kết quả.`, m:['benchmark','Benchmark','Cloud E2E','Cloud compute'] }
+]},
+
+{ t:'Học liên kết (FL) và học lớp mới (FCIL)', intro:'Các khái niệm để trả lời câu 0.3 và hiểu nhánh 9, 10.',
+  q:[['FL, FedAvg và FCIL khác nhau thế nào?', `FL là cách cùng huấn luyện mà không gom dữ liệu. FedAvg là phép gộp trong FL: lấy trung bình trọng số các client theo số mẫu. FCIL là bài toán học thêm lớp mới trong FL mà không quên lớp cũ; nó cần FedAvg cải tiến (Class-Aware FedAvg) và các biện pháp chống quên.`],
+     ['KD và neo trọng số đều để chống quên, khác nhau chỗ nào?', `KD giữ cách trả lời: đầu ra trên các lớp cũ phải giống mô hình cũ. Neo giữ chính các con số tham số gần giá trị cũ. Một cái giữ hành vi, một cái giữ cấu trúc, nên bổ trợ nhau.`]],
+  items:[
+  { id:'cloudedge', k:'Cloud, Nút Biên (Edge), client', s:`Cloud (Server) là máy chủ trung tâm: điều phối, phân tích sự cố, gộp trọng số. Nút Biên (Edge) là máy đặt tại từng miền, chạy mô hình ngay cạnh thiết bị. Trong học liên kết, mỗi Nút Biên gọi là một client.`, da:`1 Cloud + 3 Nút Biên (client1, client2, client3), tất cả chạy trên một máy, mỗi nút là một tiến trình riêng.`, m:['Cloud','Server','Nút Biên','Edge','client','client1','client2','client3'] },
+  { id:'fl', k:'FL (học liên kết)', full:'Federated Learning', s:`Cách nhiều bên cùng huấn luyện một mô hình mà không gom dữ liệu: dữ liệu nằm yên tại chỗ, mỗi bên tự học rồi chỉ gửi trọng số mô hình lên để gộp.`, d:`Giống nhiều bệnh viện cùng viết một cuốn hướng dẫn chẩn đoán: mỗi nơi đọc hồ sơ bệnh nhân của mình rồi gửi bản góp ý; không ai gửi hồ sơ bệnh nhân cho nhau.`, da:`3 Nút Biên cùng huấn luyện BotnetGAT bằng FL, điều phối bằng thư viện Flower.`, m:['FL','học liên kết','Federated Learning'] },
+  { id:'flower', k:'Flower, vòng FL, fit, evaluate', s:`Flower (flwr) là thư viện Python để chạy học liên kết. Một vòng (round): Cloud gửi mô hình xuống, các client tự học (fit), gửi trọng số về, Cloud gộp. evaluate là lượt các client tự chấm điểm mô hình.`, da:`Flower phải ghim đúng bản 1.40.0 vì Server dùng API nội bộ của nó. Đồ án còn mượn evaluate để phát hành mô hình (Chế độ 2).`, m:['Flower','flwr','vòng FL','fit','evaluate'] },
+  { id:'fedavg', k:'FedAvg', full:'Federated Averaging', s:`Phép gộp chuẩn của FL: trọng số chung = trung bình trọng số của các client, client nhiều mẫu hơn thì nặng ký hơn.`, d:`Ví dụ 3 client có 320, 320, 160 mẫu và một tham số bằng 0,5; 0,2; 0,8 → (320×0,5 + 320×0,2 + 160×0,8) / 800 = 0,44.`, da:`Chế độ 1 (socctl fl-round) là FedAvg thường trên các nút khỏe.`, m:['FedAvg','Chế độ 1'] },
+  { id:'local', k:'Local GAT và Federated GAT', s:`Local GAT: mô hình chỉ học dữ liệu của một client. Federated GAT: học bằng FL trên dữ liệu cả ba client mà không gom dữ liệu.`, da:`Local 86,25%; Federated đỉnh 96,25% (chạy lại pipeline được 93,75%).`, m:['Local GAT','Federated GAT','Local'] },
+  { id:'fcil', k:'FCIL', full:'Federated Class-Incremental Learning, học liên kết tăng dần số lớp', s:`Học thêm một loại tấn công mới (thêm một lớp) bằng học liên kết mà không quên các lớp cũ.`, d:`Giống một lớp học đã thuộc 4 bài, nay học thêm bài thứ 5. Khó ở chỗ chỉ một học sinh có tài liệu bài mới, các bạn khác chỉ có tài liệu 4 bài cũ, và không ai được quên bài cũ.`, da:`Trong code hiện tại, việc học FCIL chạy ở các Nút Biên (mặc định 5 vòng × 3 epoch); Cloud chỉ mở rộng tầng đầu ra, gộp trọng số và kiểm định.`, m:['FCIL'] },
+  { id:'forget', k:'Quên thảm họa', full:'catastrophic forgetting', s:`Hiện tượng mô hình học cái mới thì quên mất cái cũ: độ chính xác các lớp cũ tụt mạnh.`, d:`Trường hợp cực đoan: chỉ cho mô hình học mẫu Slowloris thì nó sẽ đoán mọi thứ là Slowloris.`, m:['quên thảm họa','không quên','chống quên','quên'] },
+  { id:'expand', k:'Mở rộng lớp (expand_classes)', s:`Thêm một hàng mới vào tầng đầu ra để mô hình có chỗ cho lớp mới; các hàng của lớp cũ được chép y nguyên.`, da:`Mỗi lớp mới chỉ thêm 65 tham số (64 trọng số + 1 bias). Ngay sau khi mở rộng, kết quả cho các lớp cũ không đổi.`, m:['mở rộng'] },
+  { id:'parts', k:'Phần thân, lớp chiếu chung, tầng đầu ra', s:`Ba phần của mô hình, học với tốc độ khác nhau. Phần thân (backbone: bộ mã hóa và 2 tầng GATv2) chứa kiến thức chung. Lớp chiếu chung (classifier.0/1) nằm giữa. Tầng đầu ra (classifier.4) có mỗi lớp một hàng 64 trọng số.`, m:['phần thân','backbone','lớp chiếu chung','lớp chiếu','tầng đầu ra','đầu ra','classifier.4','classifier.0/1'] },
+  { id:'replay', k:'Replay (ôn lại)', s:`Cho mô hình xem lại một ít dữ liệu của các lớp cũ trong lúc học lớp mới, để không quên.`, d:`Giống ôn lại bài cũ trong lúc học bài mới.`, da:`Mỗi client ôn trên đồ thị train của chính nó (70 đồ thị mỗi lớp gốc). Nạn nhân lưu 40 đồ thị lớp mới vào kho replay FCIL để lần mở rộng sau không quên lớp đó. Riêng tệp server_base_replay.pt (192 train / 96 val) là dữ liệu Cloud dùng để kiểm định và tính nguyên mẫu.`, m:['replay','ôn lại'] },
+  { id:'kd', k:'KD, LwF, teacher, nhiệt độ T', full:'Knowledge Distillation, chưng cất tri thức; Learning without Forgetting', s:`KD bắt mô hình mới (student) trả lời giống mô hình cũ (teacher) trên các lớp cũ. LwF là cách dùng KD để chống quên khi học lớp mới.`, d:`Giống học sinh vừa học bài mới vừa phải trả lời các câu hỏi cũ giống hệt cách thầy cũ đã dạy. Nhiệt độ T = 2 làm "mềm" xác suất để học cả mức độ giống nhau giữa các lớp, không chỉ lớp đúng. KL (Kullback–Leibler) là thước đo hai phân phối xác suất khác nhau bao nhiêu; KD dùng nó để so mô hình mới với mô hình cũ.`, da:`Teacher = mô hình cũ v(t) đã mở rộng, chụp ở đầu vòng 1; hệ số 2,0 trong hàm mất mát.`, m:['KD','LwF','teacher','student','nhiệt độ','chưng cất','Learning without Forgetting','KL'] },
+  { id:'anchor', k:'Neo trọng số (Reg)', s:`Khoản phạt khi tham số trôi xa khỏi giá trị cũ, để mô hình giữ nguyên cấu trúc cũ. Cùng ý tưởng với FedProx (trong FL) và EWC (nhưng không dùng trọng số Fisher).`, da:`Hệ số neo: 4,0 cho các hàng cũ của tầng đầu ra, 2,0 cho lớp chiếu chung, 1,2 cho phần thân.`, m:['neo trọng số','neo','Reg','FedProx','EWC'] },
+  { id:'margin', k:'FP-margin và new-suppress', s:`Hai khoản phạt riêng của đồ án. New-suppress (chặn lớp mới): trên mẫu lớp cũ, phạt khi điểm lớp mới không thấp hơn điểm lớp đúng ít nhất 1, để lớp mới không "cướp" lưu lượng cũ. FP-margin: phạt khi điểm của lớp mà client chưa từng thấy vượt điểm lớp đúng, để giảm báo nhầm.`, m:['FP-margin','new-suppress','chặn-lớp-mới','chặn lớp mới'] },
+  { id:'peer', k:'Nạn nhân và peer', s:`Nạn nhân (victim) là Nút Biên bị tấn công, có mẫu của lớp mới. Peer là các Nút Biên khỏe còn lại: không có mẫu lớp mới nhưng vẫn tham gia để giữ kiến thức cũ.`, m:['nạn nhân','peer','victim'] },
+  { id:'shard', k:'Mảnh OOD', s:`Các đồ thị con đã cắt tỉa, ẩn danh và cộng nhiễu, lấy từ những cửa sổ OOD. Nạn nhân giữ một bản ở máy mình để tự học, đồng thời gửi một bản lên Cloud kèm báo cáo sự cố.`, m:['mảnh OOD','mảnh'] },
+  { id:'stitch', k:'Khâu ghép (stitch)', s:`Ghép mảnh đồ thị con tấn công với nền lưu lượng Normal để tạo đồ thị đủ 35–50 cạnh, giống cửa sổ thật lúc chạy.`, da:`Nạn nhân tạo 56 đồ thị khâu ghép + 12 mảnh trực tiếp = 68 đồ thị lớp mới; Cloud khâu 20 đồ thị để chấm Cổng kiểm định.`, m:['khâu ghép','khâu'] },
+  { id:'cafedavg', k:'Class-Aware FedAvg', s:`FedAvg "có nhận biết lớp": hàng trọng số của lớp c chỉ lấy trung bình giữa các client đã thấy lớp c, để hàng của lớp mới không bị các peer (không có mẫu) pha loãng.`, da:`Từ vòng 2, client chưa thấy lớp được góp với trọng lượng nhỏ 0,10×.`, m:['Class-Aware FedAvg','Class-Aware'] },
+  { id:'wa', k:'Weight Aligning', s:`Sau khi gộp, giới hạn độ lớn hàng trọng số của lớp mới không quá 1,05 lần độ lớn trung bình các hàng cũ, để mô hình không thiên vị đoán lớp mới (Zhao và cộng sự, CVPR 2020).`, m:['Weight Aligning'] },
+  { id:'gate', k:'Cổng kiểm định (Validation Gate)', s:`Bài kiểm tra bắt buộc trước khi phát hành bản mới: 4 lớp gốc phải đúng ≥ 95% trên 96 đồ thị (gọi là Base) và lớp mới ≥ 90% trên 20 đồ thị. Overall là độ chính xác trên toàn bộ tập kiểm định. Trượt thì giữ bản cũ.`, d:`Giống kỳ thi sát hạch: học xong bài mới mà làm sai bài cũ quá 4 câu là không được lên lớp.`, m:['Validation Gate','Gate','cổng kiểm định','Base','Overall','GATE_FAILED'] },
+  { id:'release', k:'Phát hành, FedEval, hot-reload, tiêm phòng', s:`Phát hành là gửi bản mô hình mới tới các Nút Biên khỏe. Nút Biên nạp ngay khi đang chạy (hot-reload) rồi tự chấm trên tập test của mình (FedEval). "Tiêm phòng": miền chưa bị tấn công đã có sẵn lớp mới trước khi bị tấn công.`, m:['phát hành','FedEval','hot-reload','tiêm phòng','Chế độ 2','DEPLOYED','PUSH','SKIP'] }
+]},
+
+{ t:'Riêng tư và an toàn', intro:'Các khái niệm của nhánh 8: cái gì được rời Nút Biên và được che thế nào.',
+  q:[['Vì sao băm SHA-256 thuần không đủ để che IP, phải dùng HMAC?', `IPv4 chỉ có khoảng 4,3 tỉ giá trị; băm thử hết rồi tra ngược chỉ mất ít phút. HMAC có khóa bí mật (muối) giữ ở Nút Biên, không có khóa thì không băm thử được.`]],
+  items:[
+  { id:'hash', k:'Băm (hash), SHA-256', s:`Hàm băm biến dữ liệu thành một chuỗi ký tự cố định, không đảo ngược trực tiếp được. SHA-256 là hàm băm phổ biến.`, d:`IPv4 chỉ có khoảng 4,3 tỉ giá trị nên băm thuần vẫn bị dò ngược bằng cách băm thử hết.`, m:['băm','SHA-256','hash','sha256'] },
+  { id:'hmac', k:'HMAC và muối (salt)', s:`HMAC là băm có khóa bí mật: không có khóa thì không băm thử để dò ngược được. Muối ở đây là khóa bí mật 32 byte mà mỗi Nút Biên tự sinh và giữ riêng.`, da:`Mỗi IP thành mã "node_" + 10 ký tự; cùng một IP ở hai miền ra hai mã khác nhau.`, m:['HMAC','HMAC-SHA256','muối'] },
+  { id:'noise', k:'Nhiễu Gauss (σ)', s:`Cộng thêm một lượng ngẫu nhiên nhỏ (theo phân phối chuẩn, độ lệch σ) vào các con số để che giá trị chính xác.`, da:`σ = 0,05 trên đặc trưng cạnh và 0,025 trên đặc trưng nút khi gửi đồ thị con lên Cloud. Khác với jitter σ = 0,15 lúc tạo dữ liệu huấn luyện: đó là tăng cường dữ liệu, không phải để riêng tư.`, m:['nhiễu Gauss','cộng nhiễu','σ','jitter'] },
+  { id:'dp', k:'DP và "lấy cảm hứng từ DP"', full:'Differential Privacy, riêng tư vi phân', s:`DP là chuẩn toán học về riêng tư: phải giới hạn độ nhạy (cắt chuẩn L2) và tính được ngân sách riêng tư (ε, δ). Đồ án chỉ cộng nhiễu, chưa làm hai việc đó, nên chỉ được gọi là "lấy cảm hứng từ DP".`, m:['DP','Differential Privacy','DP-inspired','DP-SGD','DP-FedAvg','ε'] },
+  { id:'minim', k:'Tối thiểu hóa dữ liệu', s:`Nguyên tắc chỉ gửi phần dữ liệu thật sự cần cho mục đích phân tích.`, da:`XAI chọn phần "cần" (các cạnh liên quan tấn công); các luồng nội bộ bình thường không rời Nút Biên.`, m:['tối thiểu hóa dữ liệu','tối thiểu hóa'] },
+  { id:'audit', k:'Ẩn danh và kiểm toán riêng tư', s:`Ẩn danh: thay IP bằng mã HMAC và bỏ nhãn hiển thị. Kiểm toán riêng tư: Cloud quét lại mọi dữ liệu nhận được bằng biểu thức chính quy (regex) tìm chuỗi có dạng IPv4 và ghi lại số lượng tìm thấy.`, da:`Kịch bản 2: 0 IP thô, 0 byte payload.`, m:['ẩn danh','kiểm toán','regex'] },
+  { id:'flthreat', k:'Đầu độc, Secure Aggregation, mTLS', s:`Các rủi ro và biện pháp FL mà đồ án chưa làm. Đầu độc: client cố ý gửi trọng số xấu. Gradient inversion: suy ngược dữ liệu từ trọng số. Secure Aggregation: Cloud chỉ thấy tổng đã gộp, không thấy trọng số từng client. mTLS: mã hóa và xác thực hai chiều kênh truyền. Krum, trimmed mean, median: các cách gộp chống client xấu.`, m:['đầu độc','nhiễm độc','Secure Aggregation','mTLS','gradient inversion','Krum','trimmed mean'] }
+]},
+
+{ t:'Vận hành và phân tích sự cố', intro:'Người trực an ninh, sự cố, phân tích nguyên nhân và các công cụ vận hành.',
+  q:[['Kể vòng đời trạng thái của sự cố INC-001.', `OPEN → ANALYZED (Cloud làm RCA, khớp MITRE) → LABELED (SOC gán tên Slowloris) → RETRAINED (học xong, qua Cổng kiểm định) → DEPLOYED (đã phát hành cho các nút khỏe) → RESOLVED (nút nạn nhân được phục hồi bằng socctl recover).`]],
+  items:[
+  { id:'soc', k:'SOC và gán nhãn', full:'Security Operations Center, trung tâm vận hành an ninh', s:`SOC là đội người trực giám sát an ninh mạng: xem cảnh báo và ra quyết định. Gán nhãn là việc SOC đặt tên cho kiểu tấn công mới (ví dụ "Slowloris").`, da:`SOC đọc phân tích sự cố trên Cloud rồi gán nhãn bằng socctl label hoặc trang /retrain. Máy chỉ gợi ý, người quyết định (human-in-the-loop).`, m:['SOC','gán nhãn','human-in-the-loop'] },
+  { id:'incident', k:'Sự cố (incident), INC-001', s:`Bản ghi trên Cloud khi một Nút Biên thỏa điều kiện kép, đánh số INC-001, INC-002… Trạng thái đi qua: OPEN → ANALYZED (đã phân tích) → LABELED (đã gán nhãn) → RETRAINED (đã học xong) → DEPLOYED (đã phát hành) → RESOLVED (đã xong).`, m:['sự cố','INC-001','ANALYZED','LABELED','RETRAINED','RESOLVED','OPEN','INCIDENT_TRIGGERED'] },
+  { id:'state', k:'HEALTHY, AFFECTED_ISOLATED, RECOVERING', s:`Trạng thái của Nút Biên. HEALTHY: khỏe. AFFECTED_ISOLATED: đang bị tấn công lạ, bị cô lập (tách khỏi FedAvg và phát hành) để không làm hỏng mô hình chung. RECOVERING: đang phục hồi sau lệnh socctl recover.`, m:['HEALTHY','AFFECTED_ISOLATED','RECOVERING','cô lập'] },
+  { id:'mitig', k:'Chặn phẫu thuật, họ giảm thiểu', s:`Chặn phẫu thuật (surgical mitigation): chỉ vô hiệu đúng cơ chế tấn công của IP nguồn (ví dụ cắt kết nối gửi header quá chậm), không cắt toàn bộ IP, để dịch vụ chính vẫn chạy. Họ giảm thiểu (mitigation family) là kiểu chặn ứng với từng loại tấn công.`, d:`Giống bác sĩ chỉ cắt khối u chứ không cắt bỏ cả cơ quan.`, m:['chặn phẫu thuật','phẫu thuật','họ giảm thiểu','giảm thiểu','Surgical Active Mitigation','strict_ip_drop'] },
+  { id:'rca', k:'RCA và Z-score', full:'Root Cause Analysis, phân tích nguyên nhân gốc', s:`RCA tìm xem đặc trưng nào lệch nhất so với bình thường. Z-score đo một đặc trưng lệch khỏi mức bình thường bao nhiêu lần độ lệch chuẩn: z = (giá trị sự cố − trung bình Normal) / độ lệch chuẩn Normal.`, d:`z = +31,54 cho stddev nghĩa là đặc trưng này cao hơn bình thường tới 31,54 lần độ lệch chuẩn: cực kỳ bất thường.`, m:['RCA','Z-score'] },
+  { id:'mitre', k:'MITRE ATT&amp;CK, MatchScore', s:`MITRE ATT&amp;CK là "từ điển" quốc tế các kỹ thuật tấn công, mỗi kỹ thuật một mã (T1499 là từ chối dịch vụ nhắm vào máy đích; .001, .002 là các kỹ thuật con). MatchScore là mức giống giữa sự cố và một hồ sơ định nghĩa sẵn, không phải độ chính xác phân loại.`, da:`Cloud có 10 hồ sơ. INC-001 khớp hồ sơ Slowloris 96,9% → gợi ý CREATE_NEW_CLASS (tạo lớp mới). MERGE_VARIANT là gộp vào lớp có sẵn; ZERO_DAY_CLUSTER là chưa giống hồ sơ nào. Lưu ý: theo trang MITRE, T1499.001 là "OS Exhaustion Flood" (ví dụ SYN flood); Slowloris làm cạn chỗ kết nối của dịch vụ web nên gần với T1499.002 "Service Exhaustion Flood" hơn (mục 11.3).`, m:['MITRE','MITRE ATT&CK','ATT&CK','MatchScore','CREATE_NEW_CLASS','MERGE_VARIANT','hồ sơ'] },
+  { id:'socctl', k:'socctl, Cloud Console, Edge UI', s:`socctl là công cụ dòng lệnh để vận hành hệ thống (13 lệnh, ví dụ socctl label, socctl recover). Cloud Console là giao diện web 7 trang ở cổng 8000. Edge UI là giao diện chỉ đọc của từng Nút Biên.`, m:['socctl','Cloud Console','Web Console','Edge UI','dashboard'] },
+  { id:'api', k:'API, FastAPI, WebSocket, gRPC, JSON', s:`API là "cửa giao tiếp" để chương trình gọi nhau. FastAPI là thư viện Python làm máy chủ web của Cloud. WebSocket là kênh hai chiều luôn mở (đẩy cảnh báo tức thời). gRPC là cách gọi hàm qua mạng mà Flower dùng. JSON là định dạng văn bản để gửi dữ liệu.`, m:['API','FastAPI','WebSocket','WS','gRPC','JSON'] },
+  { id:'db', k:'CSDL: PostgreSQL, SQLite, Docker', s:`CSDL (cơ sở dữ liệu) lưu sự cố, phiên bản mô hình, kiểm toán… PostgreSQL là hệ CSDL chính, chạy trong Docker (một cách đóng gói phần mềm). Không có thì tự chuyển sang SQLite (CSDL nằm gọn trong một file). SQLAlchemy (ORM) là thư viện cho Python làm việc với các bảng.`, m:['CSDL','PostgreSQL','SQLite','SQLAlchemy','ORM','Docker'] },
+  { id:'test', k:'pytest, ca test, e2e', s:`pytest là công cụ chạy kiểm thử tự động. Một ca test kiểm tra một hành vi. E2E (end-to-end) là ca kiểm thử chạy cả hệ thống từ đầu đến cuối như thật.`, m:['pytest','ca test','e2e','E2E','ca e2e'] },
+  { id:'thread', k:'Luồng xử lý (thread), đa luồng', s:`Luồng xử lý là một dòng công việc chạy song song trong chương trình, khác hẳn "luồng mạng". "Edge 1 luồng" nghĩa là đo khi chỉ cho dùng 1 luồng xử lý của CPU.`, m:['luồng CPU','đa luồng','Edge 1 luồng','16 luồng','1 luồng CPU'] },
+  { id:'heartbeat', k:'Heartbeat', s:`Tín hiệu định kỳ "tôi vẫn sống" mà Nút Biên gửi Cloud, kèm số đo của Gateway. Gateway cũng tự phát heartbeat cảm biến hợp lệ để làm lưu lượng nền.`, m:['heartbeat'] },
+  { id:'utc', k:'UTC', s:`Giờ quốc tế; giờ Việt Nam = UTC + 7. Các mốc thời gian trong nhật ký (ví dụ 15:44:04 UTC) theo giờ UTC.`, m:['UTC'] }
+]},
+
+{ t:'Tên các thành phần trong code', intro:'Những cái tên viết liền hay gặp trong báo cáo và trong câu hỏi; mỗi tên một dòng.',
+  items:[
+  { id:'c_defense', k:'DefenseWorker', s:`Luồng xử lý chính ở Nút Biên: cứ 0,25 giây lấy đồ thị mới, chạy mô hình, OOD và XAI, rồi quyết định chặn hay báo.`, m:['DefenseWorker'] },
+  { id:'c_extract', k:'LiveFlowGraphExtractor', s:`Gom các bản ghi luồng live thành đồ thị cửa sổ ở Nút Biên.`, m:['LiveFlowGraphExtractor'] },
+  { id:'c_health', k:'EdgeHealthMonitor', s:`Theo dõi điều kiện kép và trạng thái HEALTHY / AFFECTED_ISOLATED của Nút Biên.`, m:['EdgeHealthMonitor'] },
+  { id:'c_ood', k:'DualSpaceOODEngine', s:`Bộ phát hiện OOD hai không gian (nhúng và hành vi).`, m:['DualSpaceOODEngine'] },
+  { id:'c_anon', k:'SubgraphAnonymizer', s:`Phần ở Nút Biên băm HMAC địa chỉ IP và cộng nhiễu cho đồ thị con trước khi gửi đi.`, m:['SubgraphAnonymizer'] },
+  { id:'c_ia', k:'IncidentAnalyzer', s:`Phần ở Cloud làm RCA (Z-score) và khớp hồ sơ MITRE.`, m:['IncidentAnalyzer'] },
+  { id:'c_coord', k:'PersistentFlowerCoordinator', s:`Máy chủ Flower chạy thường trực bên trong Cloud (gRPC cổng 8080).`, m:['PersistentFlowerCoordinator'] },
+  { id:'c_fcw', k:'FlowerClientWorker', s:`Luồng xử lý ở Nút Biên giữ kết nối Flower, nhận lệnh huấn luyện và phát hành.`, m:['FlowerClientWorker'] },
+  { id:'c_registry', k:'ClientRegistry', s:`Danh sách các Nút Biên và trạng thái của chúng trên Cloud.`, m:['ClientRegistry'] },
+  { id:'c_retrainer', k:'ServerRetrainer', s:`Phần Cloud tự huấn luyện lại trong bản cũ mà báo cáo Word mô tả; code hiện tại không dùng nữa (Nút Biên tự học).`, m:['ServerRetrainer'] },
+  { id:'c_nem', k:'node_edge_mean', s:`Bước trong BotnetGAT: mỗi nút lấy trung bình mã hóa của các cạnh nối với nó, đưa thông tin luồng vào chính nút.`, m:['node_edge_mean'] }
+]}
+];
+
+/* ---- chỉ mục tra cứu: dùng chung cho bản web (gạch chân, khung "Từ cần biết") và bản in ---- */
+const GBY = {};
+GG.forEach((g, gi) => g.items.forEach(it => { it.node = 'A.' + (gi + 1); GBY[it.id] = it; }));
+const GLOSS_MAP = new Map();
+GG.forEach(g => g.items.forEach(it => (it.m || []).forEach(p => {
+  const forms = [p];
+  if (/^[a-zà-ỹđ]/.test(p)) forms.push(p[0].toUpperCase() + p.slice(1));
+  forms.forEach(f => { if (!GLOSS_MAP.has(f)) GLOSS_MAP.set(f, it.id); });
+})));
+const GLOSS_RE = new RegExp('(?<![\\p{L}\\p{N}_])(?:' + [...GLOSS_MAP.keys()].sort((a, b) => b.length - a.length)
+  .map(s => s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&')).join('|') + ')(?![\\p{L}\\p{N}_])', 'gu');
+const glossText = h => (h || '').replace(/<code>[\s\S]*?<\/code>/g, ' ').replace(/<[^>]+>/g, ' ')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ');
+function glossFind(h) {
+  const s = glossText(h), out = [], seen = new Set(); let m;
+  GLOSS_RE.lastIndex = 0;
+  while ((m = GLOSS_RE.exec(s))) { const id = GLOSS_MAP.get(m[0]); if (!seen.has(id)) { seen.add(id); out.push(id); } }
+  return out;
+}
+function glossHTML(g) {
+  return '<p class="gi">' + g.intro + '</p>' + g.items.map(it =>
+    '<div class="gl" id="g-' + it.id + '"><p class="gh"><b>' + it.k + '</b>' + (it.full ? ' <i>(' + it.full + ')</i>' : '') + '</p>' +
+    '<p>' + it.s + '</p>' +
+    (it.d ? '<p class="gd"><b>Hiểu thêm:</b> ' + it.d + '</p>' : '') +
+    (it.da ? '<p class="gd"><b>Trong đồ án:</b> ' + it.da + '</p>' : '') + '</div>').join('');
+}
+const GLOSS_BRANCH = { key:'A', cls:'gloss', t:'Từ điển khái niệm và chữ viết tắt (đọc lướt trước, tra khi gặp từ lạ)', b:`
+  <div class="easy">Nhánh này giải thích bằng lời thường mọi chữ viết tắt và thuật ngữ dùng trong tài liệu (FCIL, OOD, XAI, KD, SOC, logit…), mỗi mục gồm: nghĩa ngắn gọn, ví dụ đời thường nếu có, và nó được dùng ở đâu trong đồ án. Nên đọc lướt một lượt trước khi học nhánh 0, sau đó chỉ tra khi gặp từ lạ. Bản web: rê chuột hoặc bấm vào chữ có gạch chân chấm để xem nghĩa ngay tại chỗ. Bản in: nhánh này nằm ở cuối tài liệu, và dưới tiêu đề mỗi mục có dòng "Tra từ ở nhánh A" ghi số mục cần tra.</div>`,
+  c: GG.map(g => ({ t: g.t, b: glossHTML(g), q: g.q || [] })) };
+
+const T = [
+GLOSS_BRANCH,
+
+/* ---------------- 0: ba câu học tủ ---------------- */
+{ key:'0', cls:'must', t:'Ba câu học tủ (thầy dặn — học trước tiên)', tags:['hoi'], b:`
+  <div class="easy">Ba câu là một câu chuyện khi gặp kiểu tấn công chưa từng thấy: <b>nhận ra nó lạ</b> (0.2) → <b>chỉ ra chỗ bị tấn công</b> (0.1) → <b>học thêm kiểu mới mà không quên kiểu cũ</b> (0.3). Mỗi câu chỉ cần thuộc khung <b>Trả lời</b> (nói trong khoảng 30 giây); phần bên dưới để đỡ khi thầy hỏi thêm.</div>`, c:[
+  { t:'XAI giải quyết điều gì trong đồ án này?', tags:['hoi','so'], b:`
+    <div class="key"><b>Trả lời (học thuộc):</b> Mô hình chỉ nói <b>"có tấn công"</b>, không nói <b>tấn công ở đâu</b>. XAI chỉ ra <b>luồng nào, IP nào</b> gây ra kết luận đó. Biết "ở đâu" thì làm được 4 việc:
+      <ol>
+        <li><b>Chặn</b> đúng IP tấn công, dịch vụ vẫn chạy bình thường.</li>
+        <li><b>Gửi</b> lên Cloud chỉ phần đáng ngờ, không gửi cả mạng (giữ riêng tư).</li>
+        <li><b>Học</b>: có đúng mẫu tấn công để dạy mô hình kiểu mới.</li>
+        <li><b>Báo</b>: người trực an ninh có bằng chứng để đặt tên cho cuộc tấn công.</li>
+      </ol>
+      Mẹo nhớ: <b>Chặn – Gửi – Học – Báo.</b></div>
+    <p><b>Nếu thầy hỏi thêm</b> (nắm ý là đủ):</p>
+    <ul>
+      <li><b>Dùng phương pháp nào?</b> Hai họ: <b>Attention Rollout</b> (bản lai Hybrid_Rollout, chạy liên tục ở Edge vì nhanh, khoảng 3,7 ms) và <b>GNNExplainer</b> (chỉ chạy khi viết báo cáo sự cố: chính xác hơn nhưng chậm, khoảng 750 ms).</li>
+      <li><b>Số liệu:</b> vụ Slowloris chỉ gửi 36/210 cạnh lên Cloud (bỏ 82,9%), không có IP thật nào.</li>
+      <li><b>Sao biết XAI chỉ đúng?</b> Bỏ phần nó chỉ ra rồi cho mô hình đoán lại: kết luận tụt mạnh nghĩa là chỉ đúng (Fidelity+, cao là tốt). GNNExplainer đạt 0,81; Hybrid_Rollout 0,53.</li>
+    </ul>
+    <div class="trap"><b>Đừng nói</b> Hybrid_Rollout là "Attention Rollout" thuần: nó gồm 35% chú ý của mô hình và 65% khoảng cách tới lưu lượng bình thường.</div>
+    <p class="src">Chi tiết kỹ thuật: nhánh 7 (XAI), 6.3 (chặn), 8 (riêng tư), 11.2 (phân tích sự cố).</p>`,
+    q:[
+      ['Nếu bỏ hẳn XAI thì hệ thống mất gì?', `Mất cả 4 việc: không biết chặn IP nào; phải gửi cả đồ thị lên Cloud (lộ cả luồng nội bộ); mẫu để học kiểu mới lẫn nhiễu; người trực chỉ thấy nhãn Unknown mà không có bằng chứng.`],
+      ['Làm sao biết lời giải thích là đúng?', `Thử bỏ phần XAI chỉ ra: kết luận tụt mạnh thì phần đó cần thiết (Fidelity+, cao là tốt). Thử chỉ giữ phần đó: kết luận gần như không đổi thì nó đủ (Fidelity−, gần 0 là tốt). GNNExplainer đạt 0,81 và −0,0025.`],
+      ['Vì sao không chạy GNNExplainer cho mọi cửa sổ live?', `Quá chậm: khoảng 750 ms mỗi đồ thị, trong khi Edge xử lý mỗi 0,25 giây. Hybrid_Rollout chỉ khoảng 3,7 ms nên chạy live; GNNExplainer chỉ chạy một lần khi viết báo cáo sự cố.`]
+    ]},
+  { t:'Gặp kiểu tấn công mới: làm gì để hệ thống nhận ra là Unknown?', tags:['hoi','so'], b:`
+    <div class="key"><b>Trả lời (học thuộc):</b> Mô hình luôn phải chọn 1 trong các kiểu đã học, nên gặp kiểu mới nó vẫn đoán bừa, có khi tự tin tới 99%. Vì vậy hệ thống <b>không hỏi "đây là kiểu gì" mà hỏi "có giống cái đã thấy không"</b>:
+      <ol>
+        <li>Mỗi kiểu đã học có một <b>vùng quen thuộc</b> (một tâm và một bán kính).</li>
+        <li>Cửa sổ mới <b>nằm ngoài vùng</b> thì gắn nhãn <b>Unknown</b>.</li>
+        <li>Đo ở <b>hai chỗ</b>: theo cách mô hình nhìn và theo hành vi lưu lượng thật; thêm việc mô hình có <b>phân vân</b> không.</li>
+        <li><b>Lạ + dịch vụ bị hại thật</b> (hết chỗ kết nối, lỗi 503) mới báo sự cố; lạ mà không hại thì chỉ cảnh báo.</li>
+      </ol>
+      Mẹo nhớ: <b>Xa là lạ; lạ + hại mới báo.</b></div>
+    <p><b>Nếu thầy hỏi thêm</b> (nắm ý là đủ):</p>
+    <ul>
+      <li><b>Vì sao đo hai chỗ?</b> Mô hình có thể "ép" mẫu lạ về gần một kiểu cũ; đo hành vi thật thì không bị ép. Có hai bằng chứng thì ít báo nhầm.</li>
+      <li><b>Số thật vụ Slowloris:</b> khoảng cách hành vi 4,10, vượt bán kính 2,56 → Unknown; Gateway đầy 24/24 chỗ, 36 lỗi 503 → thành sự cố sau 2,7 giây.</li>
+      <li><b>Gặp lạ có chặn ngay không?</b> Không, vì chưa biết chặn ai. Edge cắt riêng phần đáng ngờ, ẩn IP rồi gửi Cloud để người trực đặt tên (sang câu 0.3).</li>
+    </ul>
+    <div class="trap"><b>Đừng nói</b> "đã đánh giá việc phát hiện tấn công lạ bằng chỉ số chuẩn": ngưỡng chọn theo kinh nghiệm, chưa đo AUROC/FPR95.</div>
+    <p class="src">Chi tiết kỹ thuật: nhánh 5 (phát hiện tấn công lạ), 6.1 (điều kiện kép), 6.2 (trạng thái Nút Biên).</p>`,
+    q:[
+      ['Vì sao cần hai không gian, một không đủ sao?', `Chỉ đo theo mô hình thì dễ sót, vì mô hình có thể "ép" mẫu lạ về gần kiểu cũ. Chỉ đo hành vi thì dễ báo nhầm, vì lưu lượng tự dao động. Nên thường đòi hai bằng chứng; chỉ khi hành vi lệch rất nặng mới kết luận ngay.`],
+      ['Lưu lượng hợp lệ mới (ví dụ thiết bị mới cắm vào) có bị coi là tấn công không?', `Có thể bị gắn Unknown và hiện cảnh báo, nhưng dịch vụ không bị hại nên không thành sự cố: không cô lập, không chặn. Đó là lý do cần điều kiện "lạ + hại".`],
+      ['Tấn công mới nhưng hành vi gần giống một lớp cũ thì sao?', `Nó bị xếp vào kiểu cũ gần nhất và bị chặn theo cách của kiểu đó; chặn được thì coi như một biến thể. Chặn không được thì là kẽ hở; hướng sửa: mở sự cố khi đã chặn mà dịch vụ vẫn bị hại.`]
+    ]},
+  { t:'Mở rộng K = 5, 6, 7 lớp: làm thế nào để mô hình không quên?', tags:['hoi','so'], b:`
+    <div class="key"><b>Trả lời (học thuộc):</b> Học thêm kiểu mới dễ làm mô hình <b>quên kiểu cũ</b>, và chỉ máy bị tấn công mới có mẫu của kiểu mới. Chống quên bằng 4 việc:
+      <ol>
+        <li><b>Giữ</b>: thêm một đầu ra cho kiểu mới, chép nguyên phần cũ; phần cũ học rất chậm và bị kéo về giá trị cũ.</li>
+        <li><b>Ôn</b>: vừa học kiểu mới vừa ôn dữ liệu cũ ngay tại mỗi Edge, và bắt mô hình mới trả lời kiểu cũ giống mô hình cũ.</li>
+        <li><b>Gộp</b>: Cloud gộp kết quả 3 Edge; phần của kiểu mới lấy chủ yếu từ máy có mẫu nên không bị pha loãng.</li>
+        <li><b>Kiểm</b>: thi bắt buộc trước khi phát hành: kiểu cũ ≥ 95%, kiểu mới ≥ 90%; trượt thì giữ bản cũ.</li>
+      </ol>
+      Mẹo nhớ: <b>Giữ – Ôn – Gộp – Kiểm.</b> Lên 6, 7 lớp thì lặp lại y hệt; kiểu vừa học trở thành "kiểu cũ" và cũng được ôn lại.</div>
+    <p><b>Nếu thầy hỏi thêm</b> (nắm ý là đủ):</p>
+    <ul>
+      <li><b>Kết quả 4 → 5 lớp (Slowloris):</b> kiểu cũ 95,83%, kiểu mới 100% → đạt, phát hành.</li>
+      <li><b>Lần 5 → 6 (ca kiểm thử):</b> có lần kiểu cũ chỉ còn 94,79% &lt; 95% → bài thi chặn lại, không phát hành. Đó là bằng chứng bài thi hoạt động.</li>
+      <li><b>Tên kỹ thuật (nếu bị hỏi):</b> trả lời giống mô hình cũ = chưng cất tri thức (KD, theo LwF); kéo về giá trị cũ = neo trọng số; gộp = Class-Aware FedAvg; bài thi = Validation Gate. Cloud chỉ gộp, không tự học.</li>
+    </ul>
+    <div class="trap"><b>Đừng nói</b> "mô hình không quên". Nói: "giữ được kiểu cũ ≥ 95% ở lần mở rộng đầu; lần hai chưa ổn định và bài thi đã chặn đúng bản bị quên."</div>
+    <p class="src">Chi tiết kỹ thuật: nhánh 10 (học lớp mới không quên), 3.4 (mở rộng đầu ra).</p>`,
+    q:[
+      ['Hai máy không bị tấn công (không có mẫu kiểu mới) tham gia học để làm gì?', `Làm "mỏ neo" giữ 4 kiểu cũ: họ ôn dữ liệu cũ của mình, nên khi gộp, mô hình không bị kéo lệch về kiểu mới. Không có họ, mô hình chung chỉ là mô hình của máy bị tấn công, dễ quên.`],
+      ['Sao không huấn luyện lại từ đầu với tất cả các lớp?', `Tốn hơn nhiều (khoảng 25 vòng thay vì 5) và mỗi lần thêm lớp lại phải làm lại; học tiếp tận dụng mô hình đã tốt. Đồ án chưa so với cách này, bị hỏi thì nói thật.`],
+      ['Bài thi (Cổng kiểm định) trượt thì sao?', `Không phát hành, mọi Edge giữ bản cũ. Người trực có thể chạy lại với nhiều vòng hơn hoặc gộp vào một kiểu có sẵn; không nới ngưỡng để cho qua.`]
+    ]}
+]},
+
+/* ---------------- 1 ---------------- */
+{ t:'Bức tranh toàn cảnh', tags:['hoi'], b:`
+  <div class="easy">Hãy hình dung 3 tòa nhà (nhà ở, nhà máy, bệnh viện), mỗi tòa có một người bảo vệ đứng ở cổng (Nút Biên) và một trung tâm chỉ huy chung (Cloud). Người bảo vệ quan sát ai ra vào (các luồng mạng): gặp kẻ quen mặt thì chặn ngay; gặp kiểu lạ mà gây thiệt hại thật thì báo về trung tâm, kèm ảnh chụp đã che mặt người vô can. Trung tâm cho chuyên gia (SOC) xem rồi đặt tên kiểu tấn công. Sau đó các người bảo vệ cùng học kiểu mới mà không ai phải gửi sổ ghi chép của tòa nhà mình đi (học liên kết), và trung tâm phát kiến thức mới cho các tòa nhà chưa bị tấn công.</div>`, c:[
+  { t:'Đồ án nói gì trong 30 giây', tags:['hoi'], b:`
+    <p><b>Đề tài:</b> Xây dựng khung Học liên kết có khả năng giải thích dựa trên Mạng nơ-ron đồ thị chú ý cho phát hiện tấn công trong mạng IoT đa miền (hệ thống TNver5).</p>
+    <div class="key"><b>Nói trong một hơi:</b> Mỗi miền IoT (nhà, nhà máy, bệnh viện) có một Nút Biên. Nút Biên gom luồng mạng thành đồ thị (nút = địa chỉ IP, cạnh = luồng) và cho mô hình <b>BotnetGAT</b> (GATv2) phân loại. Tấn công <i>đã biết</i> thì chặn phẫu thuật ngay tại chỗ. Tấn công <i>lạ</i> (OOD) mà gây hại thật thì nút tự cô lập và gửi lên Cloud <b>đồ thị con đã ẩn danh</b>. SOC xem phân tích rồi <b>gán nhãn</b>; các Nút Biên <b>tự huấn luyện</b> lớp mới bằng Học liên kết mà không quên lớp cũ; Cloud gộp trọng số, cho qua <b>Cổng kiểm định</b> rồi phát hành cho các miền khỏe, nên miền chưa bị đánh đã được "tiêm phòng".</div>
+    <p><b>Bốn mâu thuẫn mà đồ án giải quyết</b> (phần Mở đầu):</p>
+    <ol>
+      <li>Gom log thô có IP về Cloud để train tập trung thì vi phạm riêng tư giữa các tổ chức → <b>Học liên kết + chỉ gửi đồ thị con</b>.</li>
+      <li>Mô hình dạng bảng xét từng luồng rời rạc nên bỏ lỡ cấu trúc hình sao, hội tụ của botnet → <b>GNN trên đồ thị luồng</b>.</li>
+      <li>Mô hình hộp đen thì SOC không biết chặn nút nào → <b>Graph XAI</b> chỉ ra cạnh và nút nguồn.</li>
+      <li>Nút đang bị tấn công mà vẫn tham gia FL thì làm nhiễm độc mô hình chung → <b>điều kiện kép + cô lập</b>.</li>
+    </ol>`,
+    q:[
+      ['Đóng góp khác biệt so với một IDS dùng FL thông thường là gì?', `Là một <b>vòng đời khép kín</b> chứ không chỉ một mô hình: phát hiện OOD có điều kiện kép → giải thích và tối thiểu hóa dữ liệu bằng đồ thị con → RCA và gợi ý MITRE, con người gán nhãn → học lớp mới liên kết không quên (FCIL) qua Validation Gate → phát hành mục tiêu cho miền khỏe. Các công trình thường tách rời ba việc: FL với tập nhãn cố định, XAI hoặc OOD riêng lẻ, hoặc gửi cả đồ thị giải thích chưa ẩn danh lên Cloud.`],
+      ['Đồ án KHÔNG chứng minh được điều gì?', `Chưa chứng minh phát hiện được zero-day bất kỳ trên lưu lượng thật. Đặc trưng tại Nút Biên do Gateway sinh theo quy tắc (mục 4.1.3), mỗi kịch bản chạy một lần, một công cụ, trên một máy. Điều được chứng minh là vòng khép kín phát hiện → học lại → phòng thủ chạy được từ đầu đến cuối trên hệ thống thật với máy Kali. Tự nói ra điều này trước sẽ được đánh giá cao hơn là để hội đồng bắt lỗi.`]
+    ]},
+  { t:'Kiến trúc 1 Cloud + 3 Nút Biên và các cổng', tags:['so','moi'], b:`
+    <table>
+      <tr><th>Thành phần</th><th>Cổng</th><th>Vai trò</th></tr>
+      <tr><td>PostgreSQL 16 (Docker)</td><td>:5432 (máy thực nghiệm map ra 5433)</td><td>10 bảng ORM. Không kết nối được thì tự rơi về SQLite <code>server_storage/monitoring_fallback.db</code>.</td></tr>
+      <tr><td>Cloud Server (FastAPI)</td><td>:8000</td><td>7 trang web + API: RCA, gán nhãn, gộp trọng số, Gate, phát hành.</td></tr>
+      <tr><td>Flower gRPC</td><td>:8080</td><td>FedAvg, FCIL, phát hành qua <code>evaluate</code>.</td></tr>
+      <tr><td>client1 smart_home</td><td>:8001 / :9001</td><td>Giao diện chỉ đọc / IoT Gateway (TCP HTTP + UDP cảm biến)</td></tr>
+      <tr><td>client2 smart_factory</td><td>:8002 / :9002</td><td>như trên</td></tr>
+      <tr><td>client3 smart_hospital</td><td>:8003 / :9003</td><td>như trên</td></tr>
+    </table>
+    <p>Mạng nội bộ mỗi miền là 10.0.1.x, 10.0.2.x, 10.0.3.x; Gateway là 10.0.x.1. Mọi IP bắt đầu bằng <code>10.0.</code> được coi là nội bộ: không bao giờ bị chặn, không bị gọi là nguồn tấn công.</p>
+    <div class="key"><b>Phân vai trong code hiện tại (21/12):</b> Cloud = "tìm hiểu sự cố & gán nhãn", mở rộng đầu ra, gộp trọng số, Gate, phát hành, <b>0 bước gradient</b>. Edge = suy luận, OOD, XAI, chặn, <b>tự huấn luyện</b>.</div>
+    <p class="src">Code: <code>shared/config.py</code> (CLIENT_CONFIGS, cổng), <code>server/app.py</code>, <code>server/database.py</code>.</p>`,
+    q:[
+      ['Vì sao Cloud không tự huấn luyện lại?', `Để đúng tinh thần Học liên kết: dữ liệu huấn luyện, kể cả mảnh OOD của nạn nhân (<code>pending_ood_graphs.pt</code> trong <code>edge_storage</code>), nằm lại Edge; Cloud chỉ nhận trọng số và đồ thị con ẩn danh để kiểm định. Đánh đổi: phụ thuộc kết nối Flower của client, chậm hơn và kém tất định hơn (ca e2e lúc đạt lúc trượt). Lưu ý: báo cáo Word 20/12 vẫn mô tả Cloud huấn luyện (ServerRetrainer), xem nhánh 14.`],
+      ['Cả hệ thống chạy trên một máy thì gọi là "Biên" có ý nghĩa gì?', `Mỗi Nút Biên là tiến trình độc lập có cổng, kho dữ liệu, muối HMAC và mô hình riêng, giao tiếp với Cloud chỉ qua HTTP, WebSocket, gRPC như triển khai thật. Nhưng độ trễ mạng chỉ là localhost và CPU dùng chung, nên số liệu độ trễ và hiệu năng chưa phản ánh mạng diện rộng. Hướng tiếp: chạy Edge trên máy khác hoặc Raspberry Pi.`]
+    ]},
+  { t:'Hành trình một cuộc tấn công Slowloris (kể lại không nhìn tài liệu)', tags:['hoi','so'], b:`
+    <ol>
+      <li>Kali chạy <code>slowhttptest -H</code>, 60 kết nối gửi header nhỏ giọt vào :9001 → Pool 24/24 khe, 36 phản hồi 503 (97,3% số yêu cầu).</li>
+      <li>Gateway thấy kết nối quá hạn đọc header → sinh <code>FlowRecord</code> với <code>state_number = 8,0</code> (<code>_emit_slowloris_flow</code>).</li>
+      <li><code>LiveFlowGraphExtractor</code> gom 35–48 luồng thành một đồ thị, chuẩn hóa bằng scaler riêng của client.</li>
+      <li><code>DefenseWorker</code>: OOD lúc 15:44:04 UTC (d_cos = 0,291 > 0,199; d_beh = 4,10 > 2,56) → ghi nhận, chạy Hybrid_Rollout, cắt tỉa, cộng nhiễu, cất vào bộ đệm. <b>Không chặn.</b></li>
+      <li><code>EdgeHealthMonitor</code>: có OOD trong 15 s gần nhất + SERVICE_EXHAUSTION → <b>AFFECTED_ISOLATED</b> lúc 15:44:07 (2,7 s sau cửa sổ OOD đầu).</li>
+      <li>Báo cáo sự cố: GNNExplainer (80 epoch) trộn 50/50 với Hybrid_Rollout trên đồ thị đại diện, kèm 6–10 đồ thị con ẩn danh → <code>POST /api/incidents/report</code>. Mảnh OOD đồng thời được lưu cục bộ để tự train sau.</li>
+      <li>Cloud: quét IPv4 bằng regex (0 IP), đánh dấu client1 cô lập, RCA Z-score, khớp MITRE → <b>INC-001</b>. Top: T1499.001 SlowHTTP_Slowloris 96,9%. Kiểm toán: gửi 36/210 cạnh (cắt 82,9%).</li>
+      <li>SOC: <code>socctl label INC-001 --name Slowloris</code> → Cloud mở rộng 4 → 5 lớp, gửi trọng số qua Flower.</li>
+      <li>Các Nút Biên tự train FCIL (mặc định 5 vòng × 3 epoch cục bộ); nạn nhân dùng mảnh OOD của chính nó; Cloud gộp bằng Class-Aware FedAvg sau mỗi vòng.</li>
+      <li>Validation Gate: 4 lớp gốc ≥ 95% (96 đồ thị) và lớp mới ≥ 90% (20 đồ thị) → tính lại nguyên mẫu OOD → lưu <b>v2</b>.</li>
+      <li>Phát hành mục tiêu: client1 [SKIP] vì đang cô lập; client2, client3 [PUSH] + FedEval 91,25% và 87,50%.</li>
+      <li>Kali đánh lại client2 → nhận diện In-Distribution "Slowloris" (90,6–93,6%), chặn phẫu thuật (50 gói), không cô lập. Sau đó <code>socctl recover client1</code> → HEALTHY với v2; FedAvg 2 vòng → <b>v3</b> (FedEval 93,33%).</li>
+    </ol>
+    <div class="note">Các con số ở bước 10–12 trong báo cáo Word được đo khi Cloud còn tự huấn luyện (bản trước 21/12). Nếu demo bằng code hiện tại, con số Gate có thể khác.</div>`,
+    q:[
+      ['Vì sao gặp tấn công lạ lại không chặn ngay?', `Mô hình chưa có lớp đó nên không chắc nguồn nào là kẻ tấn công và họ giảm thiểu nào phù hợp; chặn mù dễ chặn nhầm và tự gây từ chối dịch vụ. Một cửa sổ OOD cũng có thể chỉ là lưu lượng mới hợp lệ (thiết bị mới, cập nhật firmware). Thiết kế chọn: chỉ khi kèm suy giảm thật mới cô lập và báo cáo, để con người gán nhãn. Hạn chế phải thừa nhận: trong lúc chờ gán nhãn, nút nạn nhân vẫn chịu tấn công; hướng cải thiện là giới hạn tốc độ tạm thời cho nguồn đáng ngờ nhất.`],
+      ['Từ cửa sổ OOD đầu tiên đến lúc cô lập mất bao lâu, vì sao không tức thì?', `2,7 s (15:44:04 → 15:44:07 UTC). Phải chờ điều kiện thứ hai là suy giảm thật: Pool ≥ 80% kéo dài ≥ 3 s, hoặc tỉ lệ 503 ≥ 40% với ít nhất 2 lần 503. Vòng lặp của DefenseWorker kiểm tra mỗi 0,25 s.`]
+    ]},
+  { t:'Xương sống: 3 nhánh của _process_graph', tags:['code','hoi'], b:`
+    <p>Mỗi đồ thị live đi qua <code>edge_client/defense_worker.py::_process_graph</code>:</p>
+    <ol>
+      <li><b>Lạ (OOD)</b> → <code>record_unknown_ood</code>, Hybrid_Rollout, <code>extract_important_subgraph</code> (ngưỡng 0,52), serialize + nhiễu, đưa vào đệm 10 phần tử. Không chặn, chỉ cảnh báo UNKNOWN_OOD.</li>
+      <li><b>Tấn công đã biết</b> (In-Distribution, lớp ≠ Normal) → Hybrid_Rollout → <code>extract_top_source_ips</code> lấy tối đa 2 IP nguồn (bỏ 10.0.x) → <code>gateway.add_mitigation</code> theo họ giảm thiểu.</li>
+      <li><b>Normal</b> → chỉ ghi nhật ký.</li>
+    </ol>
+    <p>Trước 3 nhánh có một bước ghi đè: nếu Scapy đã xác nhận chữ ký L3/L4 của lớp gốc (<code>l34_sig_class</code> là DoS, DDoS hoặc Reconnaissance) mà mô hình nói OOD hoặc Normal, hệ thống <b>tin luật</b>: đổi thành lớp đó, độ tin cậy tối thiểu 0,90, lý do <code>l34_signature_trusted</code>.</p>
+    <p>Song song, mỗi vòng lặp (0,25 s) gọi <code>evaluate_dual_condition</code> trên telemetry Gateway; nếu thỏa thì <code>_dispatch_incident_report</code>.</p>`,
+    q:[
+      ['Nếu Scapy đã thấy SYN flood mà mô hình lại nói OOD thì sao?', `Hệ thống tin luật Scapy và coi là In-Distribution lớp đó (DoS, DDoS hoặc Recon). Lý do: flood thưa có thể đẩy cửa sổ ra ngoài bán kính OOD chặt và bị gắn nhầm Unknown_OOD. Nói thật: đây là ghi đè bằng luật, chỉ áp cho L3/L4; tấn công L7 (Slowloris, injection…) không có chữ ký này nên vẫn đi đường OOD → sự cố.`],
+      ['Nhánh "đã biết" chặn những IP nào?', `Cộng điểm XAI của mọi cạnh theo IP nguồn, bỏ dải nội bộ <code>10.0.</code>, lấy tối đa 2 IP có tổng cao nhất. Nghĩa là IP bị chặn đúng là Kali một phần nhờ luật loại trừ dải nội bộ, không hoàn toàn nhờ XAI (Hình 4.15: XAI đặt trọng số cao nhất vào cảm biến 10.0.***.11).`]
+    ]},
+  { t:'Phân công trong nhóm (để biết mình sẽ bị hỏi phần nào)', b:`
+    <table>
+      <tr><th>Thành viên</th><th>Phần phụ trách theo báo cáo</th></tr>
+      <tr><td>Nguyễn Văn Hiệu</td><td>Tổng quan, GATv2, OOD, chỉ số XAI; pipeline <code>csv_to_graphs.py</code> và <code>server_base_replay.pt</code>; BotnetGAT, DualSpaceOODEngine, IoTGateway (các nhóm sự cố), chặn phẫu thuật, Scapy; Graph XAI, SubgraphAnonymizer, đo độ trễ Biên – Cloud.</td></tr>
+      <tr><td>Lê Thanh Bình</td><td>Flower hai chế độ, LwF và neo trọng số, kiến trúc tổng thể; CSDL 10 bảng và ClientRegistry; IncidentAnalyzer (RCA + MITRE), phần huấn luyện lại; PersistentFlowerCoordinator, <code>socctl</code>, Web Console 7 trang và UI Edge.</td></tr>
+      <tr><td>Cả hai</td><td>pytest, thực nghiệm 4 → 5 → 6 lớp, số liệu, viết báo cáo.</td></tr>
+    </table>
+    <p>Hội đồng ưu tiên hỏi phần mình phụ trách nhưng gần như chắc chắn hỏi chéo ít nhất một câu phần của bạn kia. Mỗi người phải kể được cả nhánh 1.3.</p>`}
+]},
+
+/* ---------------- 2 ---------------- */
+{ t:'Dữ liệu: từ luồng mạng thành đồ thị', tags:['so'], b:`
+  <div class="easy">Mô hình không đọc nội dung gói tin. Nó nhìn bản tóm tắt các luồng mạng trong vài giây và vẽ thành sơ đồ "ai nói chuyện với ai" (đồ thị): mỗi địa chỉ IP là một chấm, mỗi luồng là một mũi tên kèm 10 con số mô tả. Nhánh này nói dữ liệu lấy từ đâu, chia cho 3 miền thế nào, và vì sao phải chia cẩn thận để điểm số không đẹp giả.</div>`, c:[
+  { t:'Tập UNSW Bot-IoT và con số 477', tags:['so','bay'], b:`
+    <ul>
+      <li>Tệp <code>data/UNSW_2018_IoT_Botnet_Final_10_Best.csv</code> (bản "10 đặc trưng tốt nhất" của Bot-IoT, Koroniotis và cộng sự 2019). Đọc 15 cột: <code>proto, saddr, daddr, seq</code>, 10 đặc trưng, <code>attack, category</code>.</li>
+      <li>Giữ 4 lớp gốc <b>Normal, DDoS, DoS, Reconnaissance</b> (bỏ Theft). Mỗi lớp tấn công lấy ngẫu nhiên tối đa 30.000 dòng (seed 42); Normal giữ hết <b>477</b> → tổng <b>90.477 luồng</b>.</li>
+      <li><code>proto</code> mã hóa bằng LabelEncoder: arp 0, icmp 1, ipv6-icmp 2, tcp 3, udp 4.</li>
+    </ul>
+    <p class="src">Code: <code>data_pipeline/csv_to_graphs.py::prepare_data_pipeline</code>; số đếm trong <code>dataset_manifest.json → raw_flow_counts</code>.</p>`,
+    q:[
+      ['Normal chỉ có 477 luồng thì có vấn đề gì?', `Chia 3 client rồi tách 75/25 thì mỗi client chỉ còn ~119 luồng Normal để train và ~40 để test. Từ 40 luồng đó sinh 26 đồ thị Normal test, mỗi đồ thị 35–50 luồng, nên các đồ thị gần như trùng nhau, chỉ khác nhiễu; nền của đồ thị tấn công test cũng lấy từ 40 luồng này. Vì vậy 240 đồ thị test không phải 240 mẫu độc lập, độ chính xác thật kém chắc chắn hơn con số gợi ý. Thừa nhận đây là đặc điểm của Bot-IoT; khắc phục: bổ sung Normal từ tập đầy đủ hoặc tập khác, chạy nhiều seed, báo cáo khoảng tin cậy.`]
+    ]},
+  { t:'10 đặc trưng cạnh, 4 đặc trưng nút, cấu trúc đồ thị', tags:['hoi','tinh'], b:`
+    <table>
+      <tr><th>#</th><th>Đặc trưng cạnh (<code>EDGE_FEATURE_COLS</code>)</th><th>Ý nghĩa</th></tr>
+      <tr><td>0</td><td>proto</td><td>giao thức (mã số)</td></tr>
+      <tr><td>1</td><td>stddev</td><td>độ lệch chuẩn thời lượng bản ghi</td></tr>
+      <tr><td>2</td><td>N_IN_Conn_P_SrcIP</td><td>số kết nối vào theo IP nguồn</td></tr>
+      <tr><td>3</td><td>min</td><td>thời lượng nhỏ nhất</td></tr>
+      <tr><td>4</td><td>state_number</td><td>trạng thái giao dịch (mã số)</td></tr>
+      <tr><td>5</td><td>mean</td><td>thời lượng trung bình</td></tr>
+      <tr><td>6</td><td>N_IN_Conn_P_DstIP</td><td>số kết nối vào theo IP đích</td></tr>
+      <tr><td>7</td><td>drate</td><td>gói/giây chiều đích → nguồn</td></tr>
+      <tr><td>8</td><td>srate</td><td>gói/giây chiều nguồn → đích</td></tr>
+      <tr><td>9</td><td>max</td><td>thời lượng lớn nhất</td></tr>
+    </table>
+    <p><b>4 đặc trưng nút</b> (sau chuẩn hóa): [0] số cạnh đi / |E|, [1] số cạnh đến / |E|, [2] srate trung bình trên cạnh đi, [3] drate trung bình trên cạnh đến.</p>
+    <p><b>Đồ thị:</b> có hướng, <b>đa cạnh</b> (nhiều luồng song song giữa cùng cặp nút được giữ nguyên), một nhãn <code>y</code> cho cả đồ thị; <code>edge_y</code> (cột attack 0/1) chỉ dùng để tính HitRate.</p>
+    <div class="key"><b>Tính tay:</b> cửa sổ 5 luồng K→G, K→G, K→G, S→G, G→S. Có 3 nút K, G, S; |E| = 5. K: gửi 3/5 = 0,6, nhận 0. G: gửi 1/5 = 0,2, nhận 4/5 = 0,8. S: gửi 0,2, nhận 0,2. Kích thước tensor: <code>x [3,4]</code>, <code>edge_index [2,5]</code>, <code>edge_attr [5,10]</code>, <code>y [1]</code>.</div>`,
+    q:[
+      ['Vì sao biểu diễn bằng đồ thị thay vì bảng?', `Tấn công mạng có cấu trúc: DDoS là nhiều nguồn dồn về một đích (hình sao hội tụ), quét là một nguồn tỏa ra nhiều đích hoặc nhiều cổng, Slowloris là nhiều kết nối dày đặc trên cùng một cặp. Bảng xét từng luồng độc lập nên mất quan hệ đó; GNN tổng hợp thông tin từ hàng xóm nên học được "ai nói chuyện với ai, nhiều đến đâu".`],
+      ['Vì sao giữ đa cạnh song song thay vì gộp?', `Mỗi luồng là một quan sát; mật độ và phân phối luồng giữa hai nút chính là dấu hiệu tấn công. Gộp lại sẽ mất số lượng. Cái giá: softmax trong attention chia nhỏ trọng số khi nhiều cạnh song song cùng đổ về một nút, làm Pure Attention Rollout kém (nhánh 7.2).`]
+    ]},
+  { t:'Chia dữ liệu không rò rỉ (prepare_data_pipeline)', tags:['so','code','bay'], b:`
+    <ul>
+      <li><b>Normal:</b> xáo (seed 42) rồi chia đều cho 3 client. <b>Tấn công:</b> sắp theo <code>seq</code> rồi cắt 3 lát tuần tự → client3 nhận đoạn cuối thời gian → lệch phân phối theo thời gian.</li>
+      <li>Trong mỗi client: 75% đầu là train, 25% sau là test (cho Normal và từng lớp tấn công).</li>
+      <li><b>StandardScaler riêng từng client, khớp CHỈ trên train</b> (lấy mẫu 1000 Normal + 400 mỗi lớp tấn công, có hoàn lại nếu thiếu).</li>
+      <li>Cửa sổ 35–50 luồng. Đồ thị Normal: cứ 1/7 đồ thị chèn 1–2 luồng tấn công nhưng đặt <code>attack = 0</code> (gai nhiễu). Đồ thị tấn công: 40% có 3–7 luồng tấn công, 60% có 8–22, phần còn lại là nền Normal.</li>
+      <li>Jitter Gauss σ = 0,15 trên cạnh, 0,075 trên nút. Đây là <b>tăng cường dữ liệu</b>, khác với nhiễu riêng tư σ = 0,05.</li>
+      <li>Mỗi client: train 110 Normal + 70 × 3 = <b>320</b>; test 26 + 18 × 3 = <b>80</b>; tổng <b>400</b> → 3 × 400 = 1.200. Global test = 240 (78 Normal + 54 mỗi lớp tấn công).</li>
+      <li><code>server_base_replay.pt</code>: train 16 đồ thị/lớp/client = <b>192</b>; val 8/lớp/client = <b>96</b>, lấy từ phần <i>test</i> của client.</li>
+      <li>Manifest còn lưu <code>normal_feature_stats</code> (mean, std tối thiểu 0,25, dùng cho Z-score) và <code>reference_scaler</code> (trung bình 3 scaler).</li>
+      <li>Không lưu <code>ip_list</code> trong mọi tệp .pt ở Server; manifest dùng đường dẫn POSIX tương đối.</li>
+    </ul>`,
+    q:[
+      ['Rò rỉ dữ liệu được chống thế nào?', `Scaler khớp chỉ trên train của từng client; tấn công chia theo thời gian (<code>seq</code>) nên test là đoạn đến sau; không cửa sổ nào trộn luồng train với test. Phải thừa nhận phần còn yếu: nền Normal của toàn bộ đồ thị test lấy từ rất ít luồng (A1), và "kiểm định lại" dùng cùng seed, cùng cách chia (A2).`],
+      ['Vì sao chèn 1–2 luồng tấn công vào đồ thị Normal mà vẫn gán Normal?', `Để mô hình không báo động chỉ vì một hai luồng lạ, giống lưu lượng nền thực tế luôn có nhiễu; nhất là khi có max pool rất nhạy với một cạnh. Đây là ví dụ phản chứng giảm báo động giả. Cái giá: ranh giới với đồ thị tấn công có 3 luồng trở nên sát.`],
+      ['Vì sao client3 thấp nhất (88,75%)?', `Client3 nhận lát cắt cuối theo <code>seq</code>, có phân phối tốc độ gói khác nhất so với phần còn lại, cộng với scaler riêng → lệch phân phối đặc trưng (Non-IID theo đặc trưng). Tỉ lệ nhãn giữa các client vẫn cân bằng (chưa mô phỏng lệch nhãn kiểu Dirichlet).`]
+    ]},
+  { t:'Đồ thị live tại Edge (LiveFlowGraphExtractor)', tags:['code','bay'], b:`
+    <ul>
+      <li><code>FlowRecord</code> từ Gateway hoặc Scapy → bộ đệm 400 → tạo đồ thị khi có ≥ 35 luồng, hoặc ≥ 5 luồng gắn cờ bất thường và đã ≥ 0,9 s, hoặc ≥ 16 luồng và ≥ 2,5 s. Lấy tối đa 48 luồng; thiếu thì độn bằng luồng nền gần nhất cho đủ 35, để giống phân bố 35–50 cạnh lúc train.</li>
+      <li>Chuẩn hóa bằng scaler của chính client (nạp từ manifest khi <code>distribute-data</code>), kẹp vào [−12, 20].</li>
+      <li><code>ip_list</code> chỉ tồn tại trong RAM của Edge; có thêm <code>l34_sig_class</code> nếu Scapy gắn chữ ký.</li>
+    </ul>
+    <div class="trap"><b>Bẫy B2 (câu khó nhất):</b> đặc trưng live không đo thuần từ gói tin. Gateway nhận diện dấu hiệu rồi sinh FlowRecord: một số trường đo thật (số lần thăm dò, thời gian giữ kết nối, độ lệch khoảng gửi header, số kết nối đồng thời, số lần đăng nhập sai), còn lại là hằng số hiệu chuẩn, và <code>state_number</code> gán theo quy tắc (Slowloris = 8, BruteForce = 7…). Báo cáo đã tự nêu ở mục 4.1.3.</div>
+    <p class="src">Code: <code>shared/flow_extractor.py</code> (<code>ready_to_flush</code>, <code>pop_graph</code>, <code>build_graph</code>); <code>edge_client/iot_gateway.py</code> (<code>_emit_*_flow</code>).</p>`,
+    q:[
+      ['Đặc trưng ở Edge có phải đo thật từ gói tin không?', `Chưa hoàn toàn. Gateway và Scapy nhận diện dấu hiệu rồi sinh bản ghi luồng; vài trường đo thật, phần còn lại là hằng số hiệu chuẩn theo phân bố lớp, <code>state_number</code> gán theo quy tắc. Vì thế Kịch bản 1 đo chuỗi "bộ nhận diện dấu hiệu + BotnetGAT", còn năng lực tổng quát của mô hình được đo riêng trên tập UNSW (mục 4.2). Khắc phục: tính đủ 10 đặc trưng bằng Zeek, Argus hoặc CICFlowMeter; làm ablation bỏ mã trạng thái riêng rồi đo lại.`]
+    ]}
+]},
+
+/* ---------------- 3 ---------------- */
+{ t:'Mô hình BotnetGAT', tags:['hoi'], b:`
+  <div class="easy">BotnetGAT là "bộ não" phân loại: nhận một sơ đồ luồng, trả lời sơ đồ đó là bình thường hay kiểu tấn công nào. Nó dùng cơ chế chú ý: mỗi chấm tự học nên lắng nghe hàng xóm nào nhiều hơn, nhờ vậy nhận ra hình dạng của tấn công (nhiều nguồn dồn vào một đích, một nguồn tỏa ra nhiều cổng).</div>`, c:[
+  { t:'Kiến trúc và kích thước tensor từng tầng', tags:['code','so','tinh'], b:`
+    <ol>
+      <li><code>x [N,4]</code> → <code>node_encoder</code> Linear 4→64 + ELU.</li>
+      <li><code>edge_attr [E,10]</code> → <code>edge_encoder</code> Linear 10→64 + ELU → <b>node_edge_mean</b>: mỗi cạnh cộng vào cả nút nguồn và nút đích, chia cho bậc → <code>[N,64]</code>.</li>
+      <li>Ghép → <code>[N,128]</code>, dropout 0,1.</li>
+      <li><code>gat1</code> = GATv2Conv(128 → 64, <b>4 head</b>, edge_dim = 10, dropout 0,15) → <code>[N,256]</code> → LayerNorm + ELU.</li>
+      <li><code>gat2</code> = GATv2Conv(256 → 64, 1 head, concat = False, edge_dim = 10) → <code>[N,64]</code> → LayerNorm + ELU.</li>
+      <li><b>Gộp kép:</b> global_mean_pool ‖ global_max_pool → <code>[1,128]</code> (đây là vector nhúng dùng cho OOD).</li>
+      <li><code>classifier</code>: Linear 128→64 → LayerNorm → ELU → Dropout 0,15 → Linear 64→K (<code>classifier.4</code>).</li>
+    </ol>
+    <p><b>28 tensor, 113.092 tham số</b> với K = 4. Mỗi lớp thêm 65 tham số (64 trọng số + 1 bias). GATv2 dùng trực tiếp 10 đặc trưng cạnh thô trong attention qua <code>lin_edge</code>.</p>
+    <p class="src">Code: <code>shared/gat_model.py::BotnetGAT</code>. Tải mô hình gốc bằng <code>load_state_dict(strict=True)</code> nên kiến trúc phải khớp 100% với <code>fed_gat_global_model_4cls.pth</code>.</p>`,
+    q:[
+      ['Liệt kê 28 tensor.', `encoder nút (2) + encoder cạnh (2) + gat1: att, bias, lin_l (W, b), lin_r (W, b), lin_edge W = 7 + norm1 (2) + gat2 cũng 7 + norm2 (2) + classifier.0 (2) + classifier.1 LayerNorm (2) + classifier.4 (2) = 28.`],
+      ['Vì sao có cả node_edge_mean lẫn edge_attr trong GATv2?', `node_edge_mean đưa đặc trưng của các luồng vào chính nút (một nút "trông như thế nào" qua các luồng của nó) ngay từ đầu vào; edge_attr trong GATv2 quyết định mức chú ý cho từng cạnh khi truyền thông điệp. Hệ quả cho XAI: muốn che một cạnh thì phải che ở cả hai chỗ, nếu không mô hình vẫn "thấy" cạnh qua node_edge_mean. Đó là lý do Dual-Objective GNNExplainer truyền <code>edge_weight</code> vào <code>encode_graph</code>.`]
+    ]},
+  { t:'GATv2 khác GAT: chú ý động', tags:['hoi'], b:`
+    <ul>
+      <li>GAT gốc: e<sub>ij</sub> = LeakyReLU(aᵀ[W h<sub>i</sub> ‖ W h<sub>j</sub>]). Vì a tách được thành a₁ᵀWh<sub>i</sub> + a₂ᵀWh<sub>j</sub> và LeakyReLU đơn điệu, thứ hạng các hàng xóm j giống nhau với <b>mọi</b> nút truy vấn i → chú ý tĩnh.</li>
+      <li>GATv2 (Brody và cộng sự 2022): e<sub>ij</sub> = aᵀ LeakyReLU(W[h<sub>i</sub> ‖ h<sub>j</sub> ‖ e<sub>ij</sub>]). Phi tuyến đứng <b>trước</b> phép nhân với a nên thứ hạng phụ thuộc nút đang xét → chú ý động. Trong code là <code>lin_l, lin_r, lin_edge, att</code>.</li>
+    </ul>
+    <p><b>Ý nghĩa với IoT:</b> Gateway nhận từ nhiều nguồn; mức đáng chú ý của một nguồn phụ thuộc ngữ cảnh của nút đích (Gateway đang bị dồn kết nối khác với cảm biến bình thường).</p>`,
+    q:[
+      ['Vì sao chọn GATv2 thay vì GCN hay GraphSAGE?', `GCN và SAGE gộp hàng xóm theo trọng số cố định (bậc) hoặc trung bình, không phân biệt luồng nào quan trọng; GAT học trọng số cho từng cạnh và GATv2 làm điều đó theo ngữ cảnh. Thêm nữa GATv2Conv nhận đặc trưng cạnh (edge_dim) trực tiếp vào attention, rất hợp khi thông tin chính nằm ở luồng (cạnh). Nói thêm: chưa có thí nghiệm ablation so với GCN/SAGE, đó là hướng bổ sung.`]
+    ]},
+  { t:'Gộp kép mean ‖ max', tags:['hoi'], b:`
+    <p>Mean pool nắm bức tranh chung của cửa sổ; max pool giữ lại một đột biến nhỏ mà mean sẽ làm loãng.</p>
+    <div class="key"><b>Ví dụ:</b> 3 luồng tấn công trong 45 luồng nền. Mean bị pha loãng còn ~3/45; max vẫn giữ nguyên giá trị cực trị của nút bị tấn công.</div>
+    <p><b>Hệ quả phụ:</b> vì max pool, chỉ cần 1–2 cạnh tấn công cũng đủ giữ dự đoán, nên GNNExplainer chỉ tối ưu "tính đủ" sẽ sụp về 1–2 cạnh thừa → phải thêm mục tiêu "tính cần" (nhánh 7.4).</p>`,
+    q:[
+      ['Nếu bỏ max pool thì lớp nào hỏng trước?', `Các cửa sổ tấn công có ít luồng tấn công (3–7 luồng, chiếm 40% đồ thị tấn công khi tạo dữ liệu) sẽ bị pha loãng và dễ nhầm sang Normal; Reconnaissance vốn đã có recall thấp nhất (87,04%) nên nhiều khả năng tụt trước. Đây là suy luận, chưa có ablation đo thật.`]
+    ]},
+  { t:'Mở rộng lớp động expand_classes (4 → 5 → K)', tags:['code'], b:`
+    <ul>
+      <li>Tạo Linear mới 64 → K+1; <b>chép y nguyên</b> hàng trọng số và bias của các lớp cũ; hàng mới khởi tạo xavier_uniform (gain 0,5), bias 0.</li>
+      <li>Ngay sau mở rộng, logit của lớp cũ không đổi (ca test 02 kiểm chứng 4 → 6).</li>
+      <li><code>set_numpy_weights</code> tự mở rộng khi nhận trọng số có nhiều lớp hơn (để client nhận được bản 5 lớp qua Flower).</li>
+    </ul>`,
+    q:[
+      ['Ngay sau khi mở rộng, mô hình có thể dự đoán lớp mới chưa?', `Có thể: logit lớp mới nhỏ nhưng không bằng 0, và lớp mới chưa học gì nên có thể "cướp" mẫu một cách ngẫu nhiên. Vì vậy cần huấn luyện có loss chặn logit lớp mới trên mẫu cũ, căn chuẩn trọng số (Weight Aligning), và Gate kiểm 4 lớp gốc trước khi phát hành.`]
+    ]},
+  { t:'Huấn luyện mô hình gốc v1 (Doan.ipynb) và kết quả', tags:['so','bay'], b:`
+    <ul>
+      <li>Google Colab, GPU Tesla T4. FL 3 nút, <b>25 vòng × 2 epoch cục bộ</b>, AdamW lr = 0,0015 × 0,96<sup>(vòng−1)</sup>, weight decay 1e-4, batch 32, CrossEntropy có trọng số lớp [0,9; 1,05; 1,05; 1,0]. Lưu vòng tốt nhất thành <code>fed_gat_global_model_4cls.pth</code> (462.835 byte) = v1.</li>
+      <li>Local GAT (chỉ dữ liệu một nút): <b>86,25%</b>, Macro F1 85,58% (DoS F1 80,70; DDoS F1 80,37).</li>
+      <li>Federated GAT: vòng 1 75,83% → vòng 5 89,58% → vòng 10 93,33% → vòng 20 95,42% → đỉnh <b>96,25%</b> (Macro F1 96,26%, ROC-AUC TB 0,9951). Hơn Local 10,00 điểm.</li>
+      <li>Kiểm định lại bằng <code>socctl prepare-data</code>: Global test <b>93,75%</b> (Macro F1 93,64%), Replay val 95,83%, client1 98,75%, client2 93,75%, client3 88,75%. Recall: Normal 96,15; DDoS 92,59; DoS 98,15; Recon 87,04 (precision Recon 95,92).</li>
+    </ul>`,
+    q:[
+      ['Vì sao notebook ra 96,25% mà kiểm lại chỉ 93,75%?', `96,25% là vòng tốt nhất được chọn theo chính tập test nên lạc quan. 93,75% là chạy lại pipeline (cách lấy mẫu cửa sổ và jitter khác lần đầu) với mô hình cố định. Nên dùng 93,75% làm con số chính. Không gọi là "kiểm định độc lập" vì cùng seed 42, cùng cách chia <code>seq</code>, cùng tỉ lệ 75/25 nên luồng test về cơ bản là cùng tập; nói đúng là "kiểm tra khả năng tái lập của pipeline". Khắc phục: tách tập validation riêng để chọn checkpoint, test chỉ dùng một lần.`],
+      ['FL hơn Local 10 điểm có chứng minh FL tốt không?', `Chưa tách bạch: Local chỉ học dữ liệu một client, FL dùng dữ liệu cả ba, nên phần lớn chênh lệch có thể đến từ việc có nhiều dữ liệu hơn. Cái FL chứng minh là đạt được mức đó <b>mà không gom dữ liệu</b>. Khắc phục: thêm mốc huấn luyện tập trung (cận trên) và thử lệch nhãn Dirichlet.`]
+    ]}
+]},
+
+/* ---------------- 4 ---------------- */
+{ t:'Nút Biên: IoT Gateway, Scapy, đa luồng', b:`
+  <div class="easy">Nút Biên là máy đặt tại từng miền. Nó có một cổng dịch vụ (IoT Gateway) với giới hạn thật (24 chỗ kết nối…) để tấn công gây hại thật và đo được thiệt hại; một bộ bắt gói (Scapy) để thấy các tấn công ở tầng thấp; và nhiều luồng xử lý chạy song song để vừa phát hiện vừa học mà không phải dừng.</div>`, c:[
+  { t:'IoT Gateway có giới hạn tài nguyên thật', tags:['so','hoi'], b:`
+    <ul>
+      <li><b>Connection Pool 24</b> kết nối, <b>Body Buffer 16</b> khe, <b>hàng đợi UDP 128</b> gói (<code>GATEWAY_*</code> trong config).</li>
+      <li>Endpoint: <code>GET /iot/status</code>, <code>POST /iot/telemetry</code>, <code>/iot/login</code>, <code>/iot/query</code>, <code>/iot/config</code>, cổng UDP cảm biến; Gateway tự phát heartbeat cảm biến hợp lệ làm lưu lượng nền (state 2,0).</li>
+    </ul>`,
+    q:[
+      ['26 kết nối là rất ít, sao đủ làm sập dịch vụ?', `Slowloris chiếm chỗ chứ không cần băng thông: mỗi kết nối giữ nửa mở, gửi header nhỏ giọt để không bị đóng. Pool chỉ có 24 khe nên kết nối thứ 25 trở đi nhận 503. Trong thực nghiệm Kali mở 60 kết nối, Pool 24/24, 36 phản hồi 503.`]
+    ]},
+  { t:'Các nhóm suy giảm và ngưỡng (detect_gateway_impact)', tags:['so','code','bay'], b:`
+    <table>
+      <tr><th>#</th><th>Điều kiện</th><th>TriggerType</th></tr>
+      <tr><td>1</td><td>Pool ≥ 80% kéo dài ≥ 3 s, hoặc tỉ lệ 503 ≥ 40% (≥ 2 lần). Rẽ nhánh: body ≥ 80% → BODY_BUFFER; ≥ 60 request/5 s → HTTP_COMPUTE_FLOOD</td><td>SERVICE_EXHAUSTION</td></tr>
+      <tr><td>2</td><td>Body Buffer ≥ 80% kéo dài ≥ 3 s</td><td>BODY_BUFFER_EXHAUSTION</td></tr>
+      <tr><td>3</td><td>Tài khoản bị chiếm; hoặc bị khóa 423 hay ≥ 15 lần 401 trong 5 s</td><td>AUTH_COMPROMISED / AUTH_LOCKOUT</td></tr>
+      <tr><td>4</td><td>Rớt bản tin UDP ≥ 35%</td><td>RESOURCE_SATURATION</td></tr>
+      <tr><td>5</td><td>≥ 6 lần dò tiêm mã trong 5 s</td><td>APP_INJECTION_PROBE</td></tr>
+      <tr><td>6</td><td>≥ 25 lỗi 404 trong 5 s và tỉ lệ 404 ≥ 60%</td><td>ENDPOINT_ENUMERATION_ABUSE</td></tr>
+      <tr><td>7</td><td>≥ 60 request/5 s và CPU ≥ 90%</td><td>HTTP_COMPUTE_FLOOD</td></tr>
+      <tr><td>8</td><td>CPU ≥ 90% kéo dài ≥ 3 s</td><td>RESOURCE_SATURATION</td></tr>
+    </table>
+    <div class="trap"><b>D2:</b> báo cáo nói "7 nhóm", code có 8 nhánh đánh số; nhánh 8 (CPU cao kéo dài) dùng chung nhãn RESOURCE_SATURATION với UDP. Nói: "7 hình thái tấn công, 8 nhánh phát hiện".</div>`},
+  { t:'state_number theo từng hình thái', tags:['so','bay'], b:`
+    <table>
+      <tr><th>Hình thái</th><th>state_number</th><th>Nguồn sinh</th></tr>
+      <tr><td>Reconnaissance (quét)</td><td>1,5</td><td>Gateway: ≥ 3 lần thăm dò TCP/5 s từ một nguồn (mỗi lần sinh 2 luồng); hoặc Scapy</td></tr>
+      <tr><td>Normal</td><td>2,0</td><td>heartbeat Gateway</td></tr>
+      <tr><td>DDoS SYN</td><td>3,52</td><td>Scapy</td></tr>
+      <tr><td>DoS SYN</td><td>3,78</td><td>Scapy</td></tr>
+      <tr><td>BruteForce</td><td>7,0</td><td>Gateway /iot/login</td></tr>
+      <tr><td>Slowloris</td><td>8,0</td><td>Gateway, header chưa xong</td></tr>
+      <tr><td>UDP flood</td><td>9,0</td><td>Gateway UDP</td></tr>
+      <tr><td>Slow POST</td><td>10,0</td><td>Gateway body chậm</td></tr>
+      <tr><td>Fuzzing 404</td><td>11,0</td><td>Gateway</td></tr>
+      <tr><td>Injection 500</td><td>12,0</td><td>Gateway</td></tr>
+      <tr><td>HTTP flood</td><td>13,0</td><td>Gateway</td></tr>
+    </table>
+    <p>Ví dụ Slowloris: thời lượng = kẹp(thời gian giữ × 4, 5,5…24) s; stddev = độ lệch chuẩn khoảng gửi chunk + 2,4, kẹp vào 2,2…6,0; N_IN_Conn = số kết nối × 3 (kẹp 24…180); srate 0,22; drate 0.</p>
+    <p class="trap">Hồ sơ MITRE trên Cloud dùng đúng các hằng số state_number này → điểm khớp ~97% và OOD tách rõ một phần là do thiết kế (B2).</p>`},
+  { t:'Bộ bắt gói Scapy L3/L4 (tùy chọn)', tags:['so'], b:`
+    <ul>
+      <li>Cần Npcap + quyền Administrator trên Windows; thiếu thì tự hạ về chỉ dùng Gateway (vẫn chạy được, mất DoS/DDoS mức SYN).</li>
+      <li>Cửa sổ trượt 3 s; bỏ qua nguồn 10.0.x.</li>
+      <li><b>Recon:</b> một nguồn gửi SYN tới ≥ 5 cổng khác nhau trong đó có cổng Gateway (port sweep, phát 1 lần/cửa sổ); hoặc SYN ≥ 4 và RST ≥ 2; hoặc SYN ≥ 6 không có ACK.</li>
+      <li><b>DoS:</b> ≥ 20 SYN không kèm ACK từ một nguồn. <b>DDoS:</b> ≥ 25 SYN chưa được ACK từ ≥ 6 nguồn.</li>
+    </ul>`,
+    q:[
+      ['Vì sao cần Scapy khi đã có Gateway?', `Gateway là tầng ứng dụng, chỉ thấy kết nối đã hoàn tất bắt tay TCP. Quét SYN (nmap -sS) và SYN flood không bao giờ hoàn tất bắt tay nên Gateway không thấy; phải bắt ở L3/L4. Trong Kịch bản 1, DoS bằng hping3 không làm Pool tăng (0/24, không 503) nhưng vẫn được nhận diện nhờ Scapy.`],
+      ['Kẻ tấn công dùng hping3 --rand-source thì sao?', `Với SYN giả nguồn, chặn theo IP vô nghĩa và còn có thể chặn nhầm người vô can. Ranh giới này phải nói rõ. Với tấn công cần hoàn tất TCP (Slowloris, dò mật khẩu) thì khó giả IP. Khắc phục: SYN cookies, lọc nguồn ở router (BCP 38), giới hạn tốc độ theo dịch vụ.`]
+    ]},
+  { t:'Kiến trúc đa luồng và kho mô hình Copy-on-Write', tags:['code'], b:`
+    <ul>
+      <li>Luồng 1 <code>DefenseWorker</code> (vòng 0,25 s); luồng 2 <code>FlowerClientWorker</code> (tự kết nối lại mỗi 2,5 s); asyncio cho Gateway TCP/UDP; luồng Scapy; vòng heartbeat và WebSocket quản trị; UI chỉ đọc + "Huấn luyện cục bộ & Bảng hội tụ".</li>
+      <li><code>ThreadSafeModelStore</code>: snapshot bất biến (model, version, class_names, ood_engine, mitigation_families, sha256). Bản mới được dựng <b>bên ngoài</b> khóa, chỉ việc đổi con trỏ nằm trong khóa → luồng suy luận không phải chờ.</li>
+      <li>Huấn luyện luôn trên <b>bản sao riêng</b> (fit dựng BotnetGAT mới), không đụng mô hình đang suy luận.</li>
+    </ul>
+    <div class="trap"><b>D3:</b> "hot-reload dưới 1 ms" chỉ là thời gian đổi con trỏ. Đường WS/HTTP đo cả nạp checkpoint nên lâu hơn nhiều. Khi nêu con số phải nói nó đo việc gì.</div>`,
+    q:[
+      ['Đang huấn luyện FCIL thì suy luận có bị ảnh hưởng không?', `Không bị chặn vì mô hình train là bản sao; chỉ cạnh tranh CPU nên độ trễ suy luận có thể tăng trong lúc train. Khi có bản mới, đổi snapshot nguyên khối nên không có trạng thái nửa cũ nửa mới.`]
+    ]}
+]},
+
+/* ---------------- 5 ---------------- */
+{ t:'Phát hiện tấn công lạ: OOD không gian kép', tags:['hoi'], b:`
+  <div class="easy">Đây là phần trả lời câu "làm sao biết một cuộc tấn công là mới". Ý chính: không tin vào con số phần trăm của mô hình, mà đo cửa sổ hiện tại cách xa những gì đã học bao nhiêu, ở hai nơi: cách mô hình nhìn và hành vi lưu lượng thật. Bản tóm tắt để nói ở câu 0.2.</div>`, c:[
+  { t:'Vì sao softmax 99% vẫn có thể sai hoàn toàn', tags:['hoi'], b:`
+    <p>Softmax luôn chia 100% xác suất cho các lớp <b>đã biết</b>. Một mẫu chưa từng thấy vẫn có thể được gán rất tự tin vào một lớp nào đó. Ví dụ Hình 4.10: cửa sổ Slowloris hiện "Unknown_OOD (99,1%)" — 99,1% là softmax của lớp đã biết gần nhất, không phải độ tin cậy rằng đây là tấn công lạ.</p>
+    <p>Vì vậy phải đo <b>khoảng cách</b> tới vùng dữ liệu đã thấy, không chỉ nhìn xác suất.</p>`},
+  { t:'Nguyên mẫu và bán kính (fit_from_graphs)', tags:['code','so'], b:`
+    <ul>
+      <li>Mỗi lớp có 2 tâm: <b>nhúng 128 chiều</b> (chuẩn hóa L2, đo khoảng cách cosine) và <b>hành vi 10 chiều</b> (đo L2).</li>
+      <li>Vector hành vi = 0,4 × trung bình mọi cạnh + 0,6 × trung bình 25% cạnh có chuẩn lớn nhất (giữ "bùng phát" trong cửa sổ trộn).</li>
+      <li>Bán kính = phân vị 97% khoảng cách × biên (1,28 cho cosine, 1,32 cho hành vi), có sàn và trần: cosine sàn 0,18 (lớp mới 0,30), trần 0,72; hành vi sàn 1,60 (lớp mới 2,80), trần 4,50 (lớp mới 6,50).</li>
+      <li>Ngưỡng năng lượng = phân vị 98% năng lượng + 1,5; ngưỡng entropy chuẩn hóa = 0,85.</li>
+      <li>Edge tự tính nguyên mẫu (<code>compute_local_prototypes</code>); Server gộp (<code>merge_payloads</code>): tâm = trung bình có trọng số theo số mẫu; bán kính = max các client + 0,35 × độ phân tán (cosine) hoặc 0,25 × (hành vi), trần 4,6 lớp gốc / 6,8 lớp mới → không cần dữ liệu thô.</li>
+      <li>Sau mỗi lần Gate đạt, Cloud tính lại nguyên mẫu cho mọi lớp trên 192 đồ thị replay train + mẫu lớp mới khâu ghép (chỉ chạy forward, không gradient).</li>
+    </ul>
+    <p class="src">Code: <code>shared/ood_engine.py</code> (<code>_graph_behavior_vector</code>, <code>fit_from_graphs</code>, <code>merge_payloads</code>, <code>score_graph</code>).</p>`},
+  { t:'Bốn lý do kết luận OOD và một ngoại lệ (score_graph)', tags:['code','hoi','tinh'], b:`
+    <ol>
+      <li>d_beh > <b>1,18</b> × r_beh (lệch hành vi nghiêm trọng).</li>
+      <li>d_cos > r_cos <b>và</b> d_beh > r_beh (vượt cả hai không gian).</li>
+      <li>d_cos > r_cos và bất định cao.</li>
+      <li>d_beh > r_beh và bất định cao.</li>
+    </ol>
+    <p>Bất định cao = entropy chuẩn hóa > 0,85 <b>hoặc</b> năng lượng > ngưỡng. d_cos đo tới nguyên mẫu của <i>lớp được dự đoán</i>; d_beh đo tới nguyên mẫu hành vi <i>gần nhất</i>.</p>
+    <p><b>Ngoại lệ lớp mới</b> (id ≥ 4): nếu dự đoán lớp mới với độ tin cậy ≥ 0,55 và d_beh ≤ 1,25 × bán kính lớp đó → tin là In-Distribution.</p>
+    <div class="key"><b>Số thật INC-001:</b> d_cos = 0,291 > 0,199 và d_beh = 4,10 > 2,56; 1,18 × 2,56 = 3,02 < 4,10 → thỏa cả lý do 1 và 2. Các cửa sổ sau d_beh lên tới 25,79.</div>`,
+    q:[
+      ['Năng lượng (energy score) là gì, vì sao dùng?', `E(x) = −logsumexp(logits) (Liu và cộng sự 2020). Mẫu quen thuộc cho logit lớn nên E rất âm; mẫu lạ cho logit nhỏ, E cao hơn. Nó dùng toàn bộ logit chứ không chỉ xác suất lớn nhất nên nhạy hơn softmax với mẫu ngoài phân phối.`],
+      ['Ngoại lệ cho lớp mới để làm gì?', `Lớp mới học từ vài mảnh của một sự cố nên nguyên mẫu kém ổn định. Không có ngoại lệ thì chính Slowloris sau khi đã học vẫn có thể bị coi là OOD, và client2 sẽ bị cô lập thay vì chặn — mất ý nghĩa "tiêm phòng".`],
+      ['Ngưỡng OOD được chọn thế nào, có đánh giá định lượng không?', `Chọn theo kinh nghiệm: phân vị 97% nhân biên, sàn và trần chỉnh tay. Chưa có đánh giá OOD định lượng (AUROC, FPR ở TPR 95%) trên một tập OOD riêng — đây là điểm yếu nên tự nêu. Khắc phục: giữ ngoài một vài loại tấn công làm OOD giả lập, đo AUROC và FPR95, ablation từng thành phần (cosine, hành vi, năng lượng, entropy).`]
+    ]}
+]},
+
+/* ---------------- 6 ---------------- */
+{ t:'Điều kiện kép, máy trạng thái, chặn phẫu thuật', tags:['hoi'], b:`
+  <div class="easy">Phát hiện điều lạ rồi thì làm gì? Nhánh này nói khi nào điều lạ trở thành "sự cố" (phải vừa lạ vừa gây hại), Nút Biên bị tấn công chuyển qua những trạng thái nào, và cách chặn "phẫu thuật": chỉ vô hiệu đúng cơ chế tấn công thay vì cắt hẳn địa chỉ.</div>`, c:[
+  { t:'Điều kiện kép (evaluate_dual_condition)', tags:['code','hoi'], b:`
+    <p>Chỉ kích hoạt sự cố khi <b>đồng thời</b>: nút đang HEALTHY, chưa báo cáo sự cố, có cửa sổ OOD trong <b>15 s</b> gần nhất, <b>và</b> Gateway có suy giảm thật (một trong 8 nhánh). Khi đó chuyển AFFECTED_ISOLATED và gửi đúng một báo cáo.</p>
+    <p class="src">Code: <code>edge_client/health_monitor.py</code> (<code>EdgeHealthMonitor</code>, <code>ood_recency_secs = 15</code>).</p>`,
+    q:[
+      ['Nếu chỉ dùng điều kiện OOD thì vận hành thật sẽ ra sao?', `Lưu lượng mới hợp lệ (thiết bị mới, cập nhật firmware, đổi giao thức) sẽ liên tục gây sự cố giả và cô lập vô cớ; SOC ngập cảnh báo; nút bị loại khỏi FL nên mô hình chung mất dữ liệu miền đó.`],
+      ['Nếu chỉ dùng điều kiện suy giảm thì sao?', `Quá tải hợp lệ (lượng truy cập tăng đột biến) hoặc tấn công đã biết đang bị chặn cũng bị coi là sự cố mới. Hai điều kiện độc lập: một đo "lạ về hành vi", một đo "hại thật".`]
+    ]},
+  { t:'Máy trạng thái của Nút Biên', tags:['moi','bay'], b:`
+    <p><b>HEALTHY</b> → (điều kiện kép) → <b>AFFECTED_ISOLATED</b> → (<code>socctl recover</code>) → <b>RECOVERING</b> → <b>HEALTHY</b> (đồng bộ bản mới nhất, sự cố → RESOLVED). Cloud cũng tự đặt cô lập khi nhận báo cáo.</p>
+    <p><b>Cô lập nghĩa là:</b> fit() của Chế độ 1 tự từ chối; Server không chọn nút để FedAvg hay phát hành; không tự đồng bộ phiên bản. <b>Nhưng</b> (code 21/12) nút vẫn được tham gia FCIL của chính sự cố của nó (<code>victim_client_ids</code>), vì chỉ nó có mảnh OOD đã gán nhãn.</p>`,
+    q:[
+      ['Nút đang cô lập lại được train FCIL — có mâu thuẫn với "cô lập để không đầu độc" không?', `Có căng thẳng, phải nói thẳng là đánh đổi. Lý do: mảnh OOD chỉ có ở nạn nhân, nên muốn học lớp mới bằng FL thật thì cần nó. Rủi ro được hạn chế: nó chỉ train trên dữ liệu train sạch của mình + mảnh đã được SOC gán nhãn, có KD và neo trọng số, và kết quả gộp phải qua Gate. FedAvg tự do (Chế độ 1) vẫn bị cấm. Nếu hội đồng hỏi tiếp về CPU nạn nhân đang căng: đúng, đó là lý do ban đầu không cho train; hướng khác là để nạn nhân chỉ gửi mảnh, các peer khỏe train.`]
+    ]},
+  { t:'Chặn phẫu thuật (Surgical Active Mitigation)', tags:['code','hoi'], b:`
+    <ul>
+      <li><code>extract_top_source_ips</code>: cộng điểm XAI theo IP nguồn, bỏ 10.0.x, lấy tối đa 2 IP.</li>
+      <li><code>add_mitigation</code> theo họ (do SOC gán hoặc <code>infer_mitigation_family</code> đoán từ tên lớp):
+        <ul>
+          <li><b>slowloris / slow_post / generic:</b> IP bị cờ đi đường riêng, không chiếm Pool 24 khe chung; hạn chót đọc header 0,25 s (body 0,35 s) → kết nối giữ nửa mở bị cắt, request nhanh hợp lệ vẫn được phục vụ.</li>
+          <li><b>recon:</b> hạn header 0,20 s. <b>bruteforce:</b> chặn /iot/login. <b>udp_flood:</b> bỏ gói UDP từ IP đó. <b>fuzzing, injection, http_flood:</b> chặn đúng loại request.</li>
+        </ul></li>
+      <li>Ngay khi thêm luật: đóng socket đang treo của IP đó, xóa các cửa sổ đếm liên quan (ví dụ mở khóa tài khoản, xóa hàng đợi UDP).</li>
+      <li>Chế độ <code>strict_ip_drop</code> (biến <code>TNVER5_MITIGATION_MODE</code>): trả 403 mọi thứ từ IP đó.</li>
+      <li>Kết quả kiểm chứng: <code>/iot/status</code> vẫn trả 200 (ca test 04–08).</li>
+    </ul>`,
+    q:[
+      ['Khác gì chặn IP bằng tường lửa?', `Không cắt toàn bộ IP mà chỉ vô hiệu đúng cơ chế tấn công, nên tránh tự gây từ chối dịch vụ khi chặn nhầm (nhiều thiết bị sau NAT chung IP) và dịch vụ chính vẫn sống. Chế độ chặn hẳn IP vẫn có sẵn nếu cần.`],
+      ['Chặn có thực sự nhờ XAI không?', `Một phần. IP được xếp hạng bằng điểm XAI, nhưng luật loại trừ dải 10.0.x cũng góp phần: ở Hình 4.15, XAI đặt trọng số cao nhất vào cảm biến nội bộ 10.0.***.11, IP bị chặn vẫn đúng là Kali vì cảm biến nội bộ bị loại khỏi danh sách. Đây là hạn chế về độ trung thực của giải thích đã ghi ở mục 4.7.`]
+    ]}
+]},
+
+/* ---------------- 7 ---------------- */
+{ t:'Giải thích đồ thị (Graph XAI)', tags:['hoi'], b:`
+  <div class="easy">Nhánh này nói kỹ các phương pháp chỉ ra "phần nào của đồ thị khiến mô hình kết luận như vậy", cách đo một lời giải thích tốt hay dở, và kết quả so sánh giữa các phương pháp. Bản tóm tắt để nói ở câu 0.1.</div>`, c:[
+  { t:'Hai họ phương pháp và chỗ dùng (code hiện tại)', tags:['moi','lech','hoi'], b:`
+    <table>
+      <tr><th>Phương pháp</th><th>Họ</th><th>Dùng ở đâu</th><th>Tốc độ</th></tr>
+      <tr><td>Pure_Attention_Rollout</td><td>Attention Rollout</td><td>Chỉ làm mốc đối chứng (ablation) trong benchmark</td><td>~3,5 ms</td></tr>
+      <tr><td>Hybrid_Rollout</td><td>Attention Rollout + đường cơ sở</td><td>Giải thích live tại Edge cho <b>cả</b> tấn công đã biết lẫn OOD; cắt tỉa đồ thị con</td><td>~3,7–4 ms</td></tr>
+      <tr><td>Dual-Objective GNNExplainer</td><td>GNNExplainer</td><td>Báo cáo sự cố (80 epoch, trộn 50/50 với Hybrid) và benchmark (120 epoch)</td><td>~0,75–1,5 s</td></tr>
+    </table>
+    <div class="note"><b>Edge_GradXInput đã bị bỏ</b> ngày 21/12/2026: trên cửa sổ live gần như 0% điểm rơi vào kẻ tấn công thật (Fidelity+ ≈ 0). Báo cáo Word vẫn dùng nó cho tấn công đã biết (Bảng 4.6, Hình 4.5–4.7) — xem nhánh 14.</div>
+    <div class="trap">Không bao giờ gọi Hybrid_Rollout là "Attention Rollout thuần".</div>`},
+  { t:'Pure Attention Rollout tính thế nào', tags:['code','tinh'], b:`
+    <ol>
+      <li>Mỗi tầng GATv2: lấy α trung bình các head → ma trận A[đích, nguồn] (cạnh song song cộng dồn).</li>
+      <li>A' = 0,5 A + 0,5 I (giữ đường tắt residual), chuẩn hóa theo hàng.</li>
+      <li>rollout = A'₂ · A'₁ (nhân qua các tầng).</li>
+      <li>Điểm cạnh = chuẩn hóa(0,5 × rollout[đích, nguồn] + 0,5 × α trực tiếp trung bình các tầng), đưa về [0,1].</li>
+    </ol>
+    <div class="key"><b>Vì sao kém:</b> softmax chuẩn hóa trên các cạnh đi vào cùng một nút. Gateway nhận 14 luồng từ Kali + 6 luồng cảm biến → mỗi cạnh chỉ ~1/20 dù tổng phía Kali ~0,7. Cạnh tấn công đơn lẻ trông "không quan trọng".</div>`},
+  { t:'Hybrid_Rollout = 35% chú ý + 65% khoảng cách tới Normal', tags:['code','bay'], b:`
+    <p>điểm = chuẩn hóa(0,35 × rollout + 0,65 × chuẩn hóa(‖e − NORMAL_STD_BASELINE‖₂)).</p>
+    <p><code>NORMAL_STD_BASELINE</code> = [0,08; −0,48; −0,81; −0,20; 0,01; −0,36; −1,00; 0,02; 0,11; −0,44] ≈ trung bình Normal đã chuẩn hóa (<code>normal_feature_stats</code> trong manifest). 65% điểm <b>không đi qua mô hình</b> → có heuristic.</p>
+    <p>Hàm <code>compute_attention_rollout</code> cũ chỉ là bí danh của Hybrid. <code>extract_important_subgraph</code> và <code>extract_top_source_ips</code> mặc định <code>blend_baseline=False</code> để không trộn đường cơ sở hai lần.</p>`,
+    q:[
+      ['Hybrid_Rollout là giải thích mô hình hay chỉ là luật khoảng cách?', `Là lai, và tên gọi nói đúng điều đó; bản Pure tồn tại để đối chứng minh bạch. Với tấn công lạ, mô hình chưa có logit cho lớp đó nên khó giải thích thuần mô hình; việc cần ở Edge là khoanh vùng nhanh các cạnh bất thường để cắt tỉa và xếp hạng nguồn. Khi cần độ trung thực cao (báo cáo sự cố) thì trộn với GNNExplainer.`],
+      ['Vì sao Hybrid tệ ở smart_hospital (Fidelity+ 0,2386, HitRate 18,24%)?', `Đường cơ sở Normal là một vector chung cố định, trong khi client3 có scaler riêng và lệch phân phối lớn nhất; nên "xa Normal" theo đường cơ sở chung không còn đồng nghĩa với "là tấn công" ở miền này. Khắc phục: đường cơ sở theo từng miền tính từ Normal cục bộ.`]
+    ]},
+  { t:'Dual-Objective GNNExplainer', tags:['code','hoi'], b:`
+    <ul>
+      <li>Học mặt nạ cạnh m = σ(logit), Adam lr 0,08, tham số mô hình đóng băng.</li>
+      <li>Loss = −log P(c* | G ⊙ m) <b>[tính đủ]</b> − log(1 − P(c* | G ⊙ (1−m))) <b>[tính cần]</b> + 0,06 × mean(m) <b>[nhỏ gọn]</b> + 0,02 × entropy(m) <b>[dứt khoát 0/1]</b>.</li>
+      <li>Mặt nạ đi vào <code>encode_graph(edge_weight=…)</code> nên che <b>cả</b> node_edge_mean, edge_attr của GATv2Conv và pooling (trọng số nút theo bậc khi chỉ có 1 đồ thị). Suy luận mặc định (<code>edge_weight=None</code>) và trọng số v1 không đổi.</li>
+      <li>Mỗi bước chạy 2 lượt forward/backward (giữ và bỏ) → 120 bước ≈ 240 lượt → chậm.</li>
+    </ul>`,
+    q:[
+      ['Sao không dùng GNNExplainer có sẵn của PyG?', `Bản PyG mặc định chỉ che bước truyền thông điệp, không che node_edge_mean (đường tắt đưa đặc trưng cạnh vào nút), nên mô hình vẫn "thấy" cạnh bị che và chỉ số fidelity sai lệch. Ngoài ra chỉ tối ưu tính đủ: với max pool, 1–2 cạnh tấn công đã đủ giữ dự đoán nên mặt nạ sụp về rất ít cạnh. Thêm mục tiêu tính cần buộc mặt nạ phủ hết các cạnh tấn công dư thừa.`],
+      ['Vì sao báo cáo sự cố trộn GNNExplainer với Hybrid?', `GNNExplainer có thể sụp trên cửa sổ live (ít cạnh tấn công giữa nhiều cạnh nền); Hybrid ổn định và nhanh. Trộn 50/50 lấy độ trung thực của GNNExplainer và độ bền của Hybrid; chỉ chạy một lần khi đóng gói sự cố nên chịu được ~1 s.`]
+    ]},
+  { t:'Chỉ số: Fidelity+, Fidelity−, Sparsity, HitRate', tags:['hoi','tinh','bay'], b:`
+    <p>G<sub>S</sub> = các cạnh có điểm > 0,5 (ít nhất 1 cạnh, không được lấy hết). Đồ thị con là đồ thị cảm sinh: nút không còn cạnh bị bỏ.</p>
+    <ul>
+      <li><b>Fidelity+ (↑)</b> = P(y = c* | G) − P(y = c* | G ∖ G<sub>S</sub>): bỏ phần giải thích đi thì xác suất tụt bao nhiêu (<b>tính cần</b>). Cao là tốt.</li>
+      <li><b>Fidelity− (↓)</b> = P(y = c* | G) − P(y = c* | G<sub>S</sub>): chỉ giữ phần giải thích thì mất bao nhiêu (<b>tính đủ</b>). Gần 0 là tốt; âm nghĩa là riêng G<sub>S</sub> còn tự tin hơn cả G.</li>
+      <li><b>Sparsity</b> = 1 − |E<sub>S</sub>| / |E|: tỉ lệ cạnh bị loại.</li>
+      <li><b>HitRate</b> = |E<sub>S</sub> ∩ cạnh tấn công thật| / |cạnh tấn công thật| (dùng <code>edge_y</code>): giống recall trên cạnh tấn công.</li>
+    </ul>
+    <div class="key"><b>Tính tay:</b> P(G) = 0,95; P(bỏ G<sub>S</sub>) = 0,15; P(chỉ G<sub>S</sub>) = 0,93 → Fidelity+ = 0,80; Fidelity− = 0,02 → giải thích vừa cần vừa đủ.</div>
+    <div class="trap">Định nghĩa theo Yuan và cộng sự (TPAMI 2022) / PyG. Đừng nói "Fidelity− cao là tốt". Một số bài báo dùng định nghĩa khác — nếu bị hỏi, nêu rõ dự án theo chuẩn nào.</div>
+    <p class="src">Code: <code>shared/xai_engine.py::eval_subgraph_metrics</code>.</p>`,
+    q:[
+      ['Sparsity cao có luôn tốt không?', `Không. Sparsity cao nghĩa là giữ ít cạnh, dễ đọc, nhưng có thể không đủ để giải thích quyết định. Ví dụ Edge_GradXInput: Sparsity 82,33% nhưng Fidelity+ chỉ 0,3497 và Fidelity− 0,3333. Phải đọc Sparsity cùng hai chỉ số Fidelity.`],
+      ['HitRate khác precision chỗ nào?', `HitRate là tỉ lệ cạnh tấn công thật được tìm thấy (giống recall); nó không phạt việc chọn thừa cạnh nền. Một giải thích chọn tất cả cạnh có HitRate 100% — vì vậy code không cho phép lấy hết cạnh, và phải đọc kèm Sparsity.`]
+    ]},
+  { t:'Benchmark XAI (Bảng 4.6) và đọc kết quả', tags:['so','lech','hoi'], b:`
+    <p><b>Cách đo:</b> <code>socctl benchmark-xai --samples 12 --gnn-epochs 120</code>. Mỗi client lấy 12 đồ thị tấn công <b>dự đoán đúng</b> trong tập test (4/lớp). Edge giới hạn 1 luồng CPU; Cloud compute dùng max(2, số CPU) = 16 luồng; Cloud E2E đo vòng HTTP thật tới Cloud (localhost, có khởi động ấm), không còn công thức WAN mô phỏng.</p>
+    <table>
+      <tr><th>TB 3 miền</th><th>F+ ↑</th><th>F− ↓</th><th>Sparsity</th><th>HitRate</th><th>Edge 1 luồng</th><th>Cloud compute</th><th>Cloud E2E</th></tr>
+      <tr><td>Dual-Obj GNNExplainer</td><td>0,8094</td><td>−0,0025</td><td>42,92%</td><td>65,15%</td><td>750,50 ms</td><td>1.824,24</td><td>1.833,44</td></tr>
+      <tr><td>Hybrid_Rollout</td><td>0,5304</td><td>0,2118</td><td>68,53%</td><td>54,08%</td><td>3,70</td><td>5,41</td><td>14,13</td></tr>
+      <tr><td>Pure_Attention_Rollout</td><td>0,4561</td><td>0,3935</td><td>42,63%</td><td>51,08%</td><td>3,45</td><td>4,97</td><td>13,90</td></tr>
+      <tr><td>Edge_GradXInput (đã bỏ)</td><td>0,3497</td><td>0,3333</td><td>82,33%</td><td>41,88%</td><td>4,37</td><td>7,47</td><td>16,59</td></tr>
+    </table>
+    <ul>
+      <li>Hybrid dao động mạnh giữa miền: smart_factory F+ 0,7785 / HitRate 80,69%; smart_hospital 0,2386 / 18,24%.</li>
+      <li>HTTP nội bộ ~8,1–9,9 ms/đồ thị; Edge nhanh hơn Cloud E2E ~3,8 lần với hai phương pháp nhanh.</li>
+      <li>Cloud 16 luồng còn chậm hơn Edge 1 luồng: đồ thị ~40 cạnh, chi phí chia việc và đồng bộ luồng lớn hơn phần tiết kiệm (GNNExplainer 750 ms so với 1.824 ms).</li>
+      <li>GNNExplainer chậm hơn phương pháp nhanh ~170–200 lần → không dùng live.</li>
+    </ul>
+    <div class="note">Chạy lại bằng code hiện tại chỉ còn 3 phương pháp; Bảng 4.6 trong Word có 4 dòng mỗi miền.</div>`,
+    q:[
+      ['Lợi thế tốc độ của Edge thật ra đến từ đâu?', `Chủ yếu từ chi phí mạng. Tính toán thuần ở Edge và Cloud gần bằng nhau (Hybrid 3,70 so với 5,41 ms). Ở đây mạng chỉ là localhost (~9 ms); trên WAN chênh lệch sẽ lớn hơn. Ngược lại, nếu Cloud dùng GPU và gom nhiều đồ thị thành lô thì kết luận về tính toán có thể đảo ngược.`],
+      ['Chỉ lấy đồ thị dự đoán đúng có thiên lệch không?', `Giải thích dự đoán đúng là cách làm thường gặp, vì giải thích một dự đoán sai đo thứ khác. Nhưng phải nêu rõ: chỉ 12 đồ thị/miền nên phương sai lớn; nên báo cáo độ lệch chuẩn hoặc khoảng tin cậy và chạy nhiều seed.`]
+    ]}
+]},
+
+/* ---------------- 8 ---------------- */
+{ t:'Quyền riêng tư đồ thị con (Subgraph-Only Privacy)', tags:['hoi'], b:`
+  <div class="easy">Mỗi miền không muốn lộ dữ liệu mạng nội bộ của mình. Nhánh này nói cái gì được rời Nút Biên, cái gì không, và ba lớp che chắn: chỉ gửi phần cần thiết, thay địa chỉ IP bằng mã bí mật, cộng nhiễu nhỏ; kèm những giới hạn phải tự nói ra.</div>`, c:[
+  { t:'Cái gì rời Edge, cái gì không', tags:['hoi','bay'], b:`
+    <table>
+      <tr><th>Rời Edge</th><th>Không bao giờ rời Edge</th></tr>
+      <tr><td>
+        <ul>
+          <li>Trọng số mô hình (Flower)</li>
+          <li>Nguyên mẫu OOD (tâm + bán kính)</li>
+          <li>Heartbeat + telemetry Gateway (số đếm)</li>
+          <li>Cảnh báo kèm đồ thị con ẩn danh (nút = mã HMAC, không nhãn IP)</li>
+          <li>Báo cáo sự cố: tối đa 10 đồ thị con đã cắt tỉa (chỉ tensor số + nhiễu), 1 đồ thị con giải thích ẩn danh, bối cảnh OOD, biên bản kiểm toán</li>
+        </ul></td>
+      <td>
+        <ul>
+          <li>IP thô (<code>ip_list</code> chỉ trong RAM Edge)</li>
+          <li>Payload gói tin</li>
+          <li>Đồ thị đầy đủ</li>
+          <li>Muối HMAC</li>
+          <li>Dữ liệu train cục bộ, mảnh OOD lưu ở <code>edge_storage</code></li>
+        </ul></td></tr>
+    </table>
+    <p>Giao diện Edge cục bộ hiện IP che một phần (172.16.***.13) cho người vận hành tại chỗ; bản gửi Cloud có <code>display_label = None</code> (ca test "cloud view has zero IP strings").</p>`},
+  { t:'Ba lớp bảo vệ: cắt tỉa, HMAC, nhiễu', tags:['code','so'], b:`
+    <ol>
+      <li><b>Cắt tỉa theo XAI</b> (<code>extract_important_subgraph</code>): giữ cạnh điểm ≥ ngưỡng (0,52 với OOD live), ít nhất 4 cạnh, nhiều nhất 55% số cạnh. INC-001: giữ 36/210 cạnh, cắt <b>82,9%</b>.</li>
+      <li><b>HMAC-SHA256</b> với muối 32 byte sinh ngẫu nhiên, lưu tại <code>edge_storage/&lt;client&gt;/.hmac_salt</code>; mã nút = "node_" + 10 ký tự hex đầu.</li>
+      <li><b>Nhiễu Gauss</b> σ = 0,05 trên đặc trưng cạnh, 0,025 trên đặc trưng nút — <b>lấy cảm hứng từ DP</b>.</li>
+    </ol>
+    <p>Phía Server: quét lại toàn bộ JSON bằng regex IPv4 (<code>count_raw_ip_leaks</code>) và ghi <code>raw_ips_leaked</code> vào bảng <code>privacy_audits</code>. Tệp staged trên Server không có <code>ip_list</code> (ca test 03).</p>`,
+    q:[
+      ['Băm SHA-256 thuần có che được địa chỉ IPv4 không?', `Không. IPv4 chỉ có 2³² ≈ 4,3 tỉ giá trị; băm hết và lập bảng tra ngược mất vài phút trên GPU. HMAC dùng khóa bí mật giữ ở Edge nên không có khóa thì không thử được. Mỗi Edge một muối nên cùng một IP ở hai miền có mã khác nhau: tốt cho riêng tư, nhưng Cloud không tương quan được cùng kẻ tấn công giữa các miền.`],
+      ['Vì sao cắt tỉa theo XAI lại là bảo vệ riêng tư?', `Tối thiểu hóa dữ liệu: chỉ gửi phần cần cho phân tích (cạnh liên quan tấn công), bỏ các luồng nội bộ bình thường — vốn tiết lộ thói quen của thiết bị và người dùng trong miền. XAI quyết định phần nào là "cần".`]
+    ]},
+  { t:'Giới hạn phải nói thật (C1, C2)', tags:['bay','hoi'], b:`
+    <ul>
+      <li><b>Chưa phải DP:</b> không cắt chuẩn L2 (độ nhạy), không kế toán (ε, δ). Gọi là "nhiễu lấy cảm hứng từ DP".</li>
+      <li><b>"0 IP thô" ≠ không rò rỉ:</b> cấu trúc đồ thị và đặc trưng (tốc độ, thời lượng) vẫn có thể lộ thông tin.</li>
+      <li><b>Bước dựng thí nghiệm:</b> <code>prepare-data</code> chạy trên Server với CSV đầy đủ rồi mới phát xuống client; <code>server_base_replay.pt</code> trích từ đồ thị client. Cam kết riêng tư áp dụng cho lưu lượng thật lúc vận hành.</li>
+      <li>Trọng số FL có thể bị tấn công suy luận ngược (gradient inversion); chưa có Secure Aggregation; kênh Flower chưa có mTLS.</li>
+      <li>Mã băm cắt 40 bit: va chạm hiếm nhưng có thể.</li>
+    </ul>`,
+    q:[
+      ['Dữ liệu đã nằm ở Server rồi thì FL bảo vệ gì?', `Đó là bước dựng thí nghiệm vì chỉ có một tập dữ liệu công khai. Cam kết riêng tư áp dụng cho lưu lượng thật lúc vận hành: luồng live, IP, mảnh OOD của nạn nhân không rời Edge. Không được nói "dữ liệu chưa bao giờ rời Edge" cho cả đồ án.`],
+      ['Muốn đạt DP thật cần làm gì?', `Cắt chuẩn L2 mỗi vector đặc trưng (hoặc mỗi cập nhật trọng số) về ngưỡng C để biết độ nhạy, cộng nhiễu Gauss với σ tỉ lệ C, và dùng bộ kế toán (ví dụ RDP / moments accountant) để tính (ε, δ) qua các lần công bố. Với trọng số FL là DP-FedAvg / DP-SGD.`]
+    ]}
+]},
+
+/* ---------------- 9 ---------------- */
+{ t:'Học liên kết với Flower', tags:['hoi'], b:`
+  <div class="easy">Học liên kết là cách các miền cùng huấn luyện một mô hình mà không gửi dữ liệu cho nhau: mỗi miền tự học trên dữ liệu của mình rồi chỉ gửi các con số của mô hình (trọng số) về Cloud để lấy trung bình. Nhánh này nói thuật toán FedAvg, thư viện Flower và hai cách đồ án dùng nó.</div>`, c:[
+  { t:'FedAvg và cách Flower được nhúng vào Server', tags:['tinh','code'], b:`
+    <p>w = Σ (n<sub>k</sub> / n) · w<sub>k</sub>: trung bình trọng số theo số mẫu.</p>
+    <div class="key"><b>Tính tay:</b> client1 n = 320, w = 0,50; client2 n = 320, w = 0,20; client3 n = 160, w = 0,80 → (160 + 64 + 128) / 800 = <b>0,44</b> (trung bình thường là 0,50).</div>
+    <ul>
+      <li><code>flwr==1.40.0</code> phải ghim: <code>server/fl_strategy.py</code> dùng API nội bộ <code>grpc_bidi.start_grpc_server</code>; nâng phiên bản Flower có thể làm gãy Server.</li>
+      <li><code>PersistentFlowerCoordinator</code> chạy gRPC :8080 thường trực trong FastAPI; Server gọi tay <code>fit_round</code> / <code>evaluate_round</code> khi cần.</li>
+      <li><code>TargetClientCriterion</code>: chỉ chọn client có <code>client_id</code> logic nằm trong danh sách cho phép (hỏi qua <code>get_properties</code>).</li>
+    </ul>`},
+  { t:'Chế độ 1: FedAvg trên nút khỏe (socctl fl-round)', tags:['so','code'], b:`
+    <ul>
+      <li>Chỉ chọn client HEALTHY ∩ đang kết nối Flower; thêm lớp bảo vệ thứ hai: <code>fit()</code> tự từ chối nếu không HEALTHY.</li>
+      <li>Mỗi client: AdamW lr 0,0008, 2 epoch cục bộ trên 320 đồ thị train; mặc định 2 vòng; sau mỗi vòng có <code>evaluate</code> trên 80 đồ thị test cục bộ.</li>
+      <li>Kết quả lưu thành phiên bản +1, nguồn <code>FLOWER_FEDAVG_{R}R</code>.</li>
+      <li>Kết quả Kali (v2 → v3, 3 nút): loss 0,2005 → 0,1560; FedEval 91,67% → 93,33%; Macro F1 91,44% → 93,00%.</li>
+    </ul>
+    <div class="trap">Nguyên mẫu OOD của v3 được chép từ v2 chứ không tính lại; sau FedAvg không gian nhúng có thể trôi nhẹ. Điểm yếu nhỏ, nên biết trước.</div>`},
+  { t:'Chế độ 2: phát hành mục tiêu qua evaluate()', tags:['code','hoi'], b:`
+    <ul>
+      <li><code>push_rollout_via_flower</code> mượn <code>evaluate()</code> với <code>apply_update=True</code>: gửi trọng số + class_names + nguyên mẫu + họ giảm thiểu + sha256. Client hot-reload rồi chấm điểm luôn trên 80 đồ thị test cục bộ (<b>FedEval</b>).</li>
+      <li>Chỉ nút HEALTHY; nút cô lập → [SKIP]. Không tới được qua Flower thì dự phòng qua WebSocket/HTTP (<code>apply_model_update</code>); offline → [FAIL].</li>
+      <li>Sau phát hành: sự cố liên quan → DEPLOYED (kể cả sự cố đến muộn cùng họ/nhãn).</li>
+      <li>Client HEALTHY bị tụt phiên bản tự kéo bản mới nhất qua heartbeat (<code>_maybe_auto_sync</code>, cách nhau ≥ 5 s, không chạy khi Cloud đang train/phát hành).</li>
+    </ul>`,
+    q:[
+      ['Vì sao mượn evaluate để phát hành thay vì viết kênh riêng?', `Tái dùng kết nối gRPC đã xác lập và cơ chế chọn client của Flower, không mở thêm cổng; và được đánh giá cục bộ ngay trong cùng lượt (vừa phát vừa đo FedEval). Có kênh WebSocket/HTTP dự phòng khi proxy Flower đang kết nối lại.`],
+      ['FedEval client2 đạt 91,25% mà Macro F1 chỉ 73,74% — vì sao?', `Sau khi lên 5 lớp, tập test cục bộ chỉ có 4 lớp gốc. Nếu mô hình dự đoán nhầm Slowloris cho dù chỉ một đồ thị, sklearn (<code>f1_score(average="macro")</code>) đưa lớp Slowloris vào trung bình với F1 = 0, tức chia cho 5. 4 lớp còn lại trung bình ~92% × 4/5 ≈ 73,7% — khớp số đo. Đây là suy luận từ cách sklearn tính; nên xác minh bằng ma trận nhầm lẫn và báo cáo Macro F1 trên các lớp có mẫu.`]
+    ]},
+  { t:'Các mối đe dọa FL chưa xử lý (C3)', tags:['bay'], b:`
+    <ul>
+      <li>Cô lập chỉ chặn client đã <b>tự phát hiện</b> mình bị nạn; FedAvg không chống được client cố ý đầu độc (gửi trọng số xấu).</li>
+      <li>Kênh Flower không có mTLS; chưa có Secure Aggregation.</li>
+      <li>Khắc phục: gộp bền vững (Krum, trimmed mean, median), mTLS, Secure Aggregation; Gate cũng giúp chặn bản hỏng rõ rệt.</li>
+    </ul>`}
+]},
+
+/* ---------------- 10 ---------------- */
+{ t:'FCIL: học lớp mới mà không quên', tags:['hoi','moi'], b:`
+  <div class="easy">Khi một kiểu tấn công mới đã được đặt tên, cả hệ thống phải học thêm kiểu đó mà không quên 4 kiểu cũ, trong khi chỉ miền bị tấn công có ví dụ của kiểu mới. Nhánh này là bản chi tiết của câu 0.3.</div>`, c:[
+  { t:'Quên thảm họa là gì', tags:['hoi'], b:`
+    <p>Huấn luyện tiếp chỉ trên dữ liệu lớp mới làm trọng số trôi về phía lớp mới, độ chính xác các lớp cũ sụp. Cực đoan: chỉ train mẫu Slowloris thì mô hình đoán mọi thứ là Slowloris. Trong FL còn khó hơn: chỉ nạn nhân có mẫu lớp mới, các client khác không có.</p>`},
+  { t:'Trình tự sau khi SOC gán nhãn', tags:['code','moi'], b:`
+    <ol>
+      <li><code>socctl label INC-001 --name Slowloris</code> (hoặc trang /retrain) → sự cố LABELED → pipeline tự chạy (<code>run_auto_train_pipeline</code>).</li>
+      <li><code>retrain_incident</code>: tìm sự cố mở cùng họ / cùng MITRE (≥ 0,55) / cùng nhãn để gộp; danh sách nạn nhân.</li>
+      <li>Cloud nạp v(t), <code>expand_classes</code> 4 → 5 (nếu <code>--existing-class</code> thì dùng lớp có sẵn: MERGE_VARIANT).</li>
+      <li>Gửi qua Flower <code>fit(mode="fcil_retrain")</code> tới mọi client đang kết nối, kể cả nạn nhân. Mặc định <code>--epochs 15 --fl-rounds 5</code> → 5 vòng × 3 epoch cục bộ.</li>
+      <li>Mỗi vòng: Cloud gộp Class-Aware FedAvg, đo Base / lớp mới / Overall; giữ vòng tốt nhất theo (đạt Gate, Overall, Base + mới).</li>
+      <li>Gate trên vòng tốt nhất. Đạt → tính nguyên mẫu, lưu <code>models/global_model_v{N}.pth</code>, ModelVersion nguồn <code>FEDERATED_FCIL:INC-…</code>, sự cố RETRAINED → phát hành HEALTHY → DEPLOYED. Không đạt → GATE_FAILED, giữ nguyên v(t).</li>
+    </ol>`},
+  { t:'Dữ liệu huấn luyện tại mỗi Edge', tags:['code','so'], b:`
+    <ul>
+      <li><b>base_local:</b> đồ thị train của chính client, cân bằng lớp bằng cách cắt về lớp ít nhất (70/lớp → 280 đồ thị) để Normal 110 không lấn át.</li>
+      <li><b>Nạn nhân:</b> thêm 56 đồ thị khâu ghép + 12 đồ thị mảnh trực tiếp có nhiễu = <b>68</b> đồ thị lớp mới, từ mảnh OOD lưu ở <code>pending_ood_graphs.pt</code> (chính là các đồ thị con đã cắt tỉa + nhiễu đã gửi Cloud). Lưu 40 đồ thị vào kho replay FCIL cục bộ để lần mở rộng sau không quên lớp này.</li>
+      <li><b>Peer khỏe:</b> base_local + replay các lớp mở rộng trước đó (nếu có).</li>
+      <li><b>Khâu ghép</b> (<code>stitch_attack_subgraph_with_normal_bg</code>): giữ 18–28 cạnh nền Normal + khoảng 6–22 cạnh tấn công (lấy mẫu lại có hoàn lại, cộng nhiễu Gauss nhỏ, mặc định σ = 0,08), tính lại 4 đặc trưng nút. Lý do: Edge chỉ còn mảnh đã cắt tỉa, phải ghép với nền để giống cửa sổ 35–50 cạnh lúc suy luận.</li>
+    </ul>
+    <p class="src">Code: <code>shared/fcil_utils.py</code>, <code>edge_client/replay_buffer.py</code>, <code>edge_client/fl_worker.py::_fit_fcil_retrain</code>.</p>`},
+  { t:'Hàm mất mát cục bộ (_fit_fcil_retrain)', tags:['code','hoi','lech'], b:`
+    <p><b>L = CE + 0,35·FP-margin + 0,5·new-suppress + 2,0·KD + 0,5·Reg</b></p>
+    <ul>
+      <li><b>CE:</b> logit của các lớp mà client không có mẫu bị đặt −1e4 (peer không "đè" hàng lớp mới một cách mù quáng).</li>
+      <li><b>FP-margin</b> (từ vòng 2, chủ yếu ở peer): relu(logit lớp chưa thấy − logit đúng) — chỉ phạt khi lớp chưa thấy thật sự lấn lớp đúng.</li>
+      <li><b>new-suppress</b> (mọi client, mọi vòng): trên mẫu lớp cũ, relu(logit lớp mới − logit đúng + 1) → lớp mới không cướp lưu lượng gốc (ví dụ Recon → BruteForce).</li>
+      <li><b>KD (LwF):</b> nhiệt độ T = 2, chỉ trên các lớp cũ, teacher = mô hình v(t) đã mở rộng chụp ở đầu vòng 1, nhân T².</li>
+      <li><b>Reg (neo trọng số kiểu FedProx):</b> 4,0 cho các hàng cũ của <code>classifier.4</code>; 0,05 × L2 cho hàng lớp mới; 2,0 cho <code>classifier.0/1</code>; 1,2 cho phần thân.</li>
+      <li>Vòng 1 ở peer: đóng băng gradient các hàng lớp chưa thấy. Cắt chuẩn gradient 3,0.</li>
+    </ul>
+    <div class="note">Báo cáo Word (bản Cloud train) và giáo trình cũ ghi CE + 2,2·KD + 0,5·neo. Đó không còn là code hiện tại.</div>`,
+    q:[
+      ['KD và neo trọng số khác nhau thế nào, cần cả hai không?', `KD giữ <b>hành vi</b> đầu ra: phân phối xác suất trên các lớp cũ phải giống teacher (chức năng). Neo giữ <b>tham số</b> gần giá trị cũ (cấu trúc), giống EWC không có trọng số Fisher hay FedProx. KD có thể thỏa bằng nhiều bộ tham số khác nhau, còn neo chặn trôi trực tiếp — hai thứ bổ trợ.`],
+      ['Vì sao nhiệt độ T = 2 và nhân T²?', `T > 1 làm mềm softmax để lộ "tri thức tối" (lớp sai nào gần lớp đúng hơn). Gradient của KL theo logit co lại theo 1/T², nên nhân T² để độ lớn gradient KD không bị lép so với CE (Hinton và cộng sự 2015).`]
+    ]},
+  { t:'Ba nhóm tốc độ học', tags:['so','lech'], b:`
+    <table>
+      <tr><th>Nhóm tham số</th><th>Công thức</th><th>Giá trị mặc định</th></tr>
+      <tr><td>Thân (encoder, GATv2, LayerNorm)</td><td>backbone_lr × 0,12</td><td>3·10⁻⁴ × 0,12 = 3,6·10⁻⁵</td></tr>
+      <tr><td>Lớp chiếu chung <code>classifier.0/1</code></td><td>head_lr × 0,20</td><td>3·10⁻³ × 0,20 = 6·10⁻⁴</td></tr>
+      <tr><td>Đầu ra <code>classifier.4</code></td><td>head_lr</td><td>3·10⁻³</td></tr>
+    </table>
+    <p>Tất cả nhân thêm lr_scale = (1,0 nạn nhân | 0,70 peer) × suy giảm cosine theo vòng: 1,00 → 0,93 → 0,74 → 0,51 → 0,32 (5 vòng).</p>
+    <p>AGENTS.md yêu cầu lớp chiếu chung học chậm hơn <code>classifier.4</code> (0,20 × head_lr) để không quên 4 lớp gốc khi mở rộng 4 → 5 → 6. Báo cáo Word ghi 0,15 và 0,25 (bản Cloud train cũ).</p>`},
+  { t:'Class-Aware FedAvg + Weight Aligning', tags:['code','hoi','tinh'], b:`
+    <ul>
+      <li>Thân và lớp chiếu: FedAvg theo số mẫu trên mọi client.</li>
+      <li>Hàng c của <code>classifier.4</code>: chỉ trung bình giữa các client <b>đã thấy</b> lớp c (client gửi <code>seen_classes_json</code>). Từ vòng 2, client chưa thấy góp với trọng số 0,10× (hiệu chỉnh biên âm).</li>
+      <li>Sau đó cắt chuẩn vector hàng lớp mới ≤ 1,05 × chuẩn trung bình các hàng lớp cũ (Weight Aligning, Zhao và cộng sự CVPR 2020) → không thiên vị logit lớp mới.</li>
+      <li>Cloud: 0 bước gradient, chỉ là phép trung bình dạng đóng.</li>
+    </ul>
+    <div class="key"><b>Tính tay hàng Slowloris</b> (giả sử số mẫu báo về tỉ lệ với số đồ thị): nạn nhân n = 348 (280 + 68), hai peer n = 280. Vòng 1: hàng mới = w<sub>nạn nhân</sub>. Vòng 2: (348·w<sub>v</sub> + 28·w<sub>p1</sub> + 28·w<sub>p2</sub>) / 404 ≈ 0,86·w<sub>v</sub> + 0,07·w<sub>p1</sub> + 0,07·w<sub>p2</sub>.</div>`,
+    q:[
+      ['FedAvg thường sẽ hỏng chỗ nào trong FCIL?', `Hai peer không có mẫu Slowloris nên hàng Slowloris của họ không học được gì (hoặc bị đẩy xuống). Trung bình đều 3 client pha loãng hàng lớp mới còn ~1/3 phần đóng góp của nạn nhân: nạn nhân học được bao nhiêu cũng bị xóa gần hết. Class-Aware chỉ lấy trung bình hàng c giữa những client có lớp c.`]
+    ]},
+  { t:'Validation Gate (cổng kiểm định trước phát hành)', tags:['so','tinh','bay','hoi'], b:`
+    <ul>
+      <li><b>Base 4 lớp ≥ 95%</b> trên 96 đồ thị replay val (lấy từ phần test của 3 client, client không train trên chúng).</li>
+      <li><b>Lớp mới ≥ 90%</b> trên 20 đồ thị khâu ghép từ mảnh ẩn danh (dùng 25% mảnh đầu nếu có ≥ 4 mảnh, ít hơn thì dùng chung) với nền Normal của replay val.</li>
+      <li>Overall = trên toàn bộ tập val (cộng val của các lớp mở rộng trước).</li>
+    </ul>
+    <div class="key"><b>Tính tay:</b> 95% × 96 = 91,2 → phải đúng ≥ 92 → sai tối đa <b>4</b>. 95,83% = 92/96 (bằng đúng v1, sát ngưỡng). 94,79% = 91/96 → sai 5 → trượt. Lớp mới ≥ 90% của 20 → sai tối đa 2. Overall v2 96,55% = 112/116.</div>
+    <div class="trap"><b>Hệ quả quan trọng:</b> v2 qua Gate với biên độ 0 đồ thị. Chỉ cần một đồ thị đổi dự đoán là trượt — đây là lời giải thích tốt cho việc ca e2e lúc đạt lúc trượt (commit 21/12 ghi v2 đạt 8/11 lần, v3 đạt 2/7 lần).</div>`,
+    q:[
+      ['Cổng chọn vòng tốt nhất trên chính tập nó dùng để chấm — có vấn đề không? (A3)', `Có: điểm qua cổng bị lạc quan vì vừa dùng để chọn vừa dùng để quyết định. Cổng vẫn hữu ích để chặn bản hỏng rõ rệt nhưng không phải ước lượng khách quan. Khắc phục: thêm một tập giữ riêng chỉ chấm một lần sau khi đã chọn.`],
+      ['Lớp mới 95–100% được đo trên cái gì? (A4)', `Trên 20 đồ thị khâu ghép từ mảnh của <b>cùng một</b> sự cố. Ở code hiện tại nạn nhân train trên tất cả mảnh, kể cả 25% mảnh Cloud dùng làm val (khâu với nền khác, nhiễu khác), nên con số cho thấy mô hình nhớ được sự cố này, chưa chứng minh nhận ra biến thể khác. Bằng chứng mạnh hơn là đánh lại client2 sau khi tiêm phòng; bước tiếp theo là đổi tốc độ, số kết nối, công cụ.`],
+      ['Vì sao chọn 95% và 90%?', `95% gần bằng độ chính xác v1 trên chính tập replay val (95,83%), tức yêu cầu "không được kém đi đáng kể so với trước". 90% cho lớp mới vì lớp mới học từ rất ít mẫu. Đây là ngưỡng thiết kế, nên nói rõ chưa tối ưu bằng thực nghiệm; với 96 đồ thị, mỗi đồ thị ≈ 1,04 điểm phần trăm nên ngưỡng rất thô.`]
+    ]},
+  { t:'Mở rộng lần hai (5 → 6) và giới hạn', tags:['so','bay'], b:`
+    <ul>
+      <li>Ca e2e bước 10: BruteForce trên client1 → 6 lớp. Báo cáo Word: Gate từ chối 94,79% < 95% (91/96) và nhóm <b>giữ ngưỡng</b> thay vì nới kiểm thử.</li>
+      <li>Diễn giải đúng: Gate hoạt động đúng (chặn bản suy giảm), nhưng cấu hình chống quên chưa đủ cho lần mở rộng thứ hai.</li>
+      <li>Hướng cải thiện: replay nhiều mẫu hơn, chưng cất theo đặc trưng (feature distillation), tách đầu phân loại theo từng lần mở rộng, tập val lớn hơn và nhiều seed để đo ổn định.</li>
+      <li>Báo cáo Bảng 4.11: yêu cầu 5 "Chống quên khi mở rộng 4 → 5 → 6" = ĐẠT một phần.</li>
+    </ul>`}
+]},
+
+/* ---------------- 11 ---------------- */
+{ t:'Cloud: phân tích sự cố, CSDL, vận hành', b:`
+  <div class="easy">Trung tâm chỉ huy: nhận báo cáo sự cố, tìm đặc trưng nào lệch nhất so với bình thường (RCA), so với "từ điển" kỹ thuật tấn công quốc tế (MITRE) để gợi ý tên, lưu mọi thứ vào cơ sở dữ liệu, và cung cấp công cụ socctl cho người vận hành.</div>`, c:[
+  { t:'Tiếp nhận sự cố và vòng đời trạng thái', tags:['code'], b:`
+    <p><code>POST /api/incidents/report</code> → <code>ingest_incident_report</code>: quét IPv4 → đặt client AFFECTED_ISOLATED → RCA + MITRE → tạo <code>INC-xxx</code> trạng thái ANALYZED + bản ghi kiểm toán + cảnh báo INCIDENT_TRIGGERED → đẩy WebSocket lên dashboard.</p>
+    <p><b>Trạng thái sự cố:</b> OPEN → ANALYZED → LABELED → RETRAINED → DEPLOYED → RESOLVED (khi recover nút).</p>`},
+  { t:'RCA bằng Z-score', tags:['so','tinh'], b:`
+    <p>Lấy trung bình 10 đặc trưng trên mọi cạnh của các đồ thị con nhận được; z = (TB sự cố − TB Normal) / max(0,25; std Normal); xếp theo |z|. Chuỗi nhân quả 5 bước: thoát phân phối → lệch đặc trưng → đồ thị con XAI → tác động thật tại Gateway → khớp MITRE.</p>
+    <div class="key"><b>INC-001:</b> stddev z = +31,54; N_IN_Conn_P_DstIP +5,75; max +5,70. Tính ngược: TB Normal của stddev = −0,4754, std = 0,2924 → TB sự cố ≈ −0,4754 + 31,54 × 0,2924 ≈ 8,75 (đơn vị chuẩn hóa; mean/std lấy từ <code>normal_feature_stats</code> trong manifest).</div>`},
+  { t:'Khớp hồ sơ MITRE ATT&CK', tags:['so','bay','hoi'], b:`
+    <p><b>10 hồ sơ:</b> 7 tấn công mở rộng — T1499.001 Slowloris, T1499.002 Slow POST, T1110 BruteForce, T1498.002 UDP flood, T1595.003 Fuzzing, T1190 Injection, T1499.003 HTTP flood; và 3 biến thể lớp gốc — T1498 DDoS, T1499 DoS, T1595 Recon.</p>
+    <ul>
+      <li><b>MatchScore = 0,6 × Sim_feature + 0,4 × Sim_impact.</b></li>
+      <li>Sim_feature = 0,55 × cosine(độ lệch sự cố so với Normal, độ lệch hồ sơ) (đưa về [0,1]) + 0,45 × exp(−0,35 × |chênh state_number|).</li>
+      <li>Sim_impact = 0,15 + 0,55 nếu loại trigger khớp + 0,30 nếu telemetry đặc thù khớp.</li>
+      <li>Gợi ý: hồ sơ mới ≥ 0,55 → CREATE_NEW_CLASS; hồ sơ lớp gốc ≥ 0,72 → MERGE_VARIANT; dưới 0,55 → ZERO_DAY_CLUSTER (tên ZeroDay_INC_xxx).</li>
+    </ul>
+    <div class="key"><b>INC-001:</b> SlowHTTP_Slowloris 96,9% (đặc trưng 0,949; tác động 1,000) → CREATE_NEW_CLASS.</div>
+    <div class="trap">Hồ sơ dùng đúng hằng số state_number của Gateway → ~97% phần lớn do thiết kế (B2). Điểm khớp là "giống hồ sơ định nghĩa sẵn", không phải độ chính xác phân loại.</div>
+    <div class="trap"><b>Bẫy về mã MITRE:</b> theo trang MITRE ATT&amp;CK, T1499.001 là "OS Exhaustion Flood": làm cạn giới hạn của hệ điều hành, ví dụ SYN flood, ACK flood. Slowloris làm cạn chỗ kết nối của dịch vụ web nên gần với T1499.002 "Service Exhaustion Flood" hơn. Code (<code>server/incident_analyzer.py</code>) gắn hồ sơ Slowloris với T1499.001 và Slow POST với T1499.002. Nên rà lại trước khi bảo vệ; nếu chưa sửa mà bị hỏi thì nói rõ mã do nhóm gán cho hồ sơ, và nêu mã T1499.002 phù hợp hơn.</div>`,
+    q:[
+      ['Vì sao bước gán nhãn vẫn cần con người?', `Điểm khớp chỉ đo mức giống hồ sơ định nghĩa sẵn; zero-day thật có thể không giống hồ sơ nào. Gán nhãn sai thì mô hình học sai rồi được phát hành cho mọi miền — hậu quả lan rộng. Người chịu trách nhiệm quyết định, máy chỉ gợi ý (human-in-the-loop).`]
+    ]},
+  { t:'Gộp sự cố đa miền', tags:['code'], b:`
+    <p><code>_find_matching_open_incidents</code>: sự cố còn mở được gộp nếu cùng họ giảm thiểu (khác generic), hoặc cùng MITRE đứng đầu (điểm ≥ 0,55), hoặc cùng nhãn. Mảnh được xen kẽ round-robin giữa các sự cố; mọi nạn nhân thành victim của phiên FCIL; sau phát hành đóng đồng loạt DEPLOYED (ca test 11).</p>`},
+  { t:'CSDL 10 bảng (PostgreSQL 16, SQLAlchemy 2.x)', tags:['so'], b:`
+    <p><code>clients</code>, <code>alert_events</code>, <code>xai_subgraphs</code>, <code>privacy_audits</code>, <code>incidents</code>, <code>retrain_runs</code>, <code>retrain_epochs</code>, <code>model_versions</code>, <code>fl_rounds</code>, <code>xai_benchmarks</code>. Không có PostgreSQL thì tự dùng SQLite. <code>socctl export-report</code> xuất CSV/JSON.</p>
+    <p class="src">Code: <code>server/db_models.py</code>, <code>server/database.py</code>. Lưu ý: <code>fl_rounds.model_version</code> có khóa ngoại thật nên bản ghi model_versions phải được flush trước.</p>`},
+  { t:'socctl (13 lệnh) và giao diện', tags:['lech','code'], b:`
+    <p><b>13 lệnh hiện có:</b> <code>prepare-data</code>, <code>distribute-data</code>, <code>benchmark-xai</code>, <code>clients</code>, <code>incidents</code>, <code>inspect</code>, <code>label</code> (<code>--name | --existing-class | --mitigation-family | --fl-rounds 5 | --epochs 15</code>), <code>recover</code>, <code>unblock</code>, <code>fl-round</code>, <code>export-report</code>, <code>reset</code>, <code>up</code>.</p>
+    <p><b>Cloud Console 7 trang</b> (:8000): <code>/fleet</code>, <code>/xai</code>, <code>/privacy</code>, <code>/incidents</code>, <code>/retrain</code> (nay là "Tìm hiểu sự cố & Gán nhãn": RCA, Z-score, đồ thị con, MITRE, form gán nhãn; không có nút train/deploy), <code>/fl</code>, <code>/benchmark</code>. Không có nút giả lập tấn công.</p>
+    <p><b>Edge UI</b> (:8001–:8003) chỉ đọc, có "Huấn luyện cục bộ & Bảng hội tụ" (loss, độ chính xác theo epoch và vòng).</p>
+    <div class="note">README liệt kê 11 lệnh (thiếu <code>unblock</code>, <code>up</code>); Word ghi 14 lệnh (còn <code>retrain</code>, <code>deploy</code> cũ).</div>`}
+]},
+
+/* ---------------- 12 ---------------- */
+{ t:'Thực nghiệm Chương 4: con số phải thuộc', tags:['so'], b:`
+  <div class="easy">Những con số đo thật trong Chương 4: chạy trên máy nào, tấn công bằng công cụ gì, phát hiện sau bao lâu, mô hình mới đạt bao nhiêu. Đây là phần hội đồng hỏi số nhiều nhất.</div>`, c:[
+  { t:'Môi trường và 5 nhóm thực nghiệm', tags:['so'], b:`
+    <ul>
+      <li>Windows 11, Intel Core i5-12500H (12 nhân / 16 luồng), RAM 16 GB; Python 3.13, PyTorch 2.13 (CPU), PyG 2.8, Flower 1.40, FastAPI, SQLAlchemy 2.1, Scapy 2.8, pytest 9.2.</li>
+      <li>PostgreSQL 16 (Docker, cổng 5433 trên máy thực nghiệm). v1 huấn luyện trên Colab T4.</li>
+      <li>Kali Linux 2025.4 trên VMware (4 vCPU, 4 GB), NAT VMnet8, IP 172.16.1.13.</li>
+      <li>KB-01 mô hình gốc; KB-02 benchmark XAI; KB-03 Kịch bản 1 (đã biết); KB-04 Kịch bản 2 (chưa biết); KB-05 pytest + kiểm toán riêng tư.</li>
+    </ul>`},
+  { t:'Kịch bản 1: tấn công đã biết với v1 (Bảng 4.7)', tags:['so','lech'], b:`
+    <table>
+      <tr><th>Hình thái</th><th>Lệnh Kali</th><th>Kết quả</th></tr>
+      <tr><td>Reconnaissance</td><td><code>nmap -sS</code> 6 cổng (21, 22, 23, 80, 443, 9001)</td><td>Recon 93,6%, In-Dist, chặn 172.16.***.13, 200 OK, không cô lập; 1 cửa sổ, 15:40:16 UTC</td></tr>
+      <tr><td>DoS SYN 1 nguồn</td><td><code>hping3 -S --flood</code></td><td>DoS 95,5–99,4%, In-Dist; 20 cửa sổ liên tiếp (~2 s/cửa sổ); Pool 0/24, không 503, không cô lập</td></tr>
+      <tr><td>Nền (đối chứng)</td><td>—</td><td>Normal, không chặn, HEALTHY</td></tr>
+    </table>
+    <div class="note">Word ghi XAI là Edge_GradXInput (F+ 0,925 Recon; 0,955 DoS). Code hiện tại dùng Hybrid_Rollout.</div>`,
+    q:[
+      ['Kịch bản 1 chứng minh điều gì, chưa chứng minh điều gì?', `Chứng minh: tấn công đã biết được nhận diện đúng lớp ở trạng thái In-Distribution, chặn đúng nguồn, dịch vụ vẫn 200 và không sinh sự cố giả. Chưa chứng minh: năng lực tổng quát của mô hình trên đặc trưng thô, vì bản ghi luồng do bộ nhận diện dấu hiệu sinh ra.`]
+    ]},
+  { t:'Kịch bản 2: Slowloris, 4 → 5 lớp, tiêm phòng (Bảng 4.8, 4.9)', tags:['so','lech'], b:`
+    <ul>
+      <li>Tấn công: <code>slowhttptest -H</code>, 60 kết nối → Pool 24/24, 36 lần 503 (97,3%).</li>
+      <li>OOD đầu 15:44:04 UTC (d_cos 0,291 / 0,199; d_beh 4,10 / 2,56); cô lập 15:44:07 (2,7 s).</li>
+      <li>RCA: stddev +31,54; N_Dst +5,75; max +5,70. MITRE T1499.001 96,9%. Kiểm toán: 36/210 cạnh, cắt 82,9%, 0 IP thô, 0 byte payload.</li>
+      <li>Gate v2 (Word, bản Cloud train): vòng/epoch chọn 4, loss 0,2934, Base 95,83%, lớp mới 100%, Overall 96,55% → ĐẠT (ca test tự động: 0,2936, cùng các tỉ lệ).</li>
+      <li>Phát hành: client1 [SKIP]; client2 FedEval 91,25% (Macro F1 73,74%); client3 87,50% (72,58%).</li>
+      <li>Đánh lại client2: Slowloris In-Dist 90,6–93,6%, chặn 50 gói, 10 lần 503 trong đợt, Pool về 0/24, không cô lập.</li>
+      <li>Recover client1 → HEALTHY; FedAvg 2 vòng → v3 (5 lớp), FedEval 91,67% → 93,33%, Macro F1 91,44% → 93,00%.</li>
+    </ul>`},
+  { t:'Kiểm toán và đối chiếu 6 yêu cầu (Bảng 4.11)', tags:['so'], b:`
+    <table>
+      <tr><th>Yêu cầu</th><th>Trạng thái</th></tr>
+      <tr><td>1. Không gửi IP thô, tối thiểu hóa dữ liệu</td><td>ĐẠT</td></tr>
+      <tr><td>2. Chống nhiễm độc FL khi nút gặp sự cố</td><td>ĐẠT</td></tr>
+      <tr><td>3. Tránh báo động giả nhờ điều kiện kép</td><td>ĐẠT</td></tr>
+      <tr><td>4. Giải thích ổn định khi mật độ cạnh tấn công cao</td><td>ĐẠT một phần (smart_hospital)</td></tr>
+      <tr><td>5. Chống quên khi mở rộng 4 → 5 → 6</td><td>ĐẠT một phần (94,79% ở 6 lớp)</td></tr>
+      <tr><td>6. Giảm thiểu phẫu thuật không tự gây DoS</td><td>ĐẠT</td></tr>
+    </table>`,
+    q:[
+      ['Hai kịch bản Kali có tái lập được không?', `Mỗi kịch bản chạy một lần, cùng công cụ và tham số, trên một máy. Bảng 4.8 cho thấy loss lần Kali (0,2934) gần như trùng ca tự động (0,2936) ở bản Cloud train. Với code hiện tại (Edge tự train, nhiều tiến trình) kết quả kém tất định hơn; nên chạy lặp nhiều lần và báo cáo tỉ lệ qua Gate.`]
+    ]}
+]},
+
+/* ---------------- 13 ---------------- */
+{ t:'Kiểm thử tự động', tags:['so','lech'], b:`
+  <div class="easy">Kiểm thử tự động là các đoạn chương trình tự chạy để kiểm tra hệ thống vẫn làm đúng sau mỗi lần sửa code.</div>`, c:[
+  { t:'Bộ test hiện tại và cách chạy', tags:['so','code'], b:`
+    <ul>
+      <li>Chạy bằng <code>python -m pytest -v</code> (không dùng <code>pytest</code> trần vì thiếu thư mục gốc trong <code>sys.path</code>).</li>
+      <li>Hiện có <b>7 tệp, 37 hàm, 39 ca</b> được thu thập (đếm ngày 22/12). Mới: <code>test_subgraph_explanation.py</code> (20 ca: Normal không có kẻ tấn công, Gateway gửi ra không bị gọi là nguồn, bản Cloud 0 IP, chuỗi giải thích cho OOD không ghi % lớp đã biết…).</li>
+      <li>Commit 21/12: ca <code>test_e2e_3clients_incident.py</code> lúc đạt lúc trượt ở Gate (v2 đạt 8/11 lần, v3 đạt 2/7 lần); 38 ca còn lại đạt.</li>
+      <li>Ca e2e 12 bước: 7 trang Cloud → phân phối dữ liệu → benchmark XAI → 3 Gateway 200 → Slowloris client1 → gán nhãn, Edge tự train → phát hành chỉ client2/3 → đánh lại client2/3 → recover client1 → mở rộng 5 → 6 (BruteForce) → FedAvg → xuất báo cáo.</li>
+      <li>Windows: khi cấp cổng tạm cho test TCP+UDP, bind UDP cổng 0 trước để tránh WinError 10013 (cổng UDP Hyper-V giữ chỗ).</li>
+    </ul>
+    <div class="note">Word: 16 ca / 5 tệp, 15/16 đạt, 61,87 s; ca 16 trượt ở Gate v3 (94,79%).</div>`,
+    q:[
+      ['Ca e2e lúc đạt lúc trượt — vì sao, có phải lỗi?', `Gate sát ngưỡng: Base v2 = 92/96, đúng bằng mức tối thiểu, nên chỉ một đồ thị đổi dự đoán là trượt. Huấn luyện FL nhiều client chạy song song không hoàn toàn tất định (thứ tự client gửi về, thứ tự batch, luồng CPU). Không nới ngưỡng để test xanh; hướng đúng là tập val lớn hơn, nhiều seed, và báo cáo tỉ lệ qua Gate.`]
+    ]}
+]},
+
+/* ---------------- 14 ---------------- */
+{ t:'Lệch giữa báo cáo Word và code — xử lý trước khi bảo vệ', tags:['lech','bay'], b:`
+  <div class="easy">Báo cáo Word được viết theo số liệu chạy ngày 20/12, còn code được sửa tiếp tới 21/12, nên có chỗ hai bên nói khác nhau. Phải biết trước để không bị hỏi bất ngờ.</div>`, c:[
+  { t:'Bảng đối chiếu', tags:['lech'], b:`
+    <table>
+      <tr><th>Chủ đề</th><th>Báo cáo Word (20/12)</th><th>Code hiện tại (21/12, 2d18127)</th></tr>
+      <tr><td>XAI cho tấn công đã biết</td><td>Edge_GradXInput; benchmark 4 phương pháp (Bảng 4.6); Hình 4.5–4.7; Mục đích, 2.5.1, Kết luận</td><td>Đã bỏ; Hybrid_Rollout cho cả ID và OOD; benchmark 3 phương pháp</td></tr>
+      <tr><td>Ai huấn luyện lại</td><td>Cloud (ServerRetrainer, <code>socctl retrain</code> 15 epoch, chọn epoch 4)</td><td>Edge tự train qua Flower FCIL (5 vòng × 3 epoch); Cloud chỉ mở rộng, gộp, Gate</td></tr>
+      <tr><td>Tốc độ học phân tầng</td><td>thân 0,15×; lớp chiếu 0,25×</td><td>thân 0,12 × backbone_lr; lớp chiếu 0,20 × head_lr</td></tr>
+      <tr><td>Hàm mất mát</td><td>CE + KD + neo</td><td>CE + 0,35 FP-margin + 0,5 new-suppress + 2,0 KD + 0,5 neo</td></tr>
+      <tr><td>Lệnh</td><td>14 lệnh, có <code>retrain</code>, <code>deploy</code></td><td>13 lệnh; <code>label</code> tự chạy train + Gate + phát hành</td></tr>
+      <tr><td>Trang /retrain (Hình 3.6)</td><td>gán nhãn, huấn luyện lại, phát hành</td><td>Tìm hiểu sự cố & Gán nhãn, không nút train/deploy</td></tr>
+      <tr><td>Kiểm thử (Bảng 4.10)</td><td>16 ca / 5 tệp, 15/16 đạt</td><td>39 ca / 7 tệp; e2e lúc đạt lúc trượt</td></tr>
+      <tr><td>Phả hệ v2 (Hình 4.16)</td><td>SERVER_RETRAIN:INC-001</td><td>FEDERATED_FCIL:INC-001</td></tr>
+      <tr><td>Tên vai trò Cloud</td><td>Máy chủ Giám sát – Huấn luyện lại</td><td>Tìm hiểu sự cố & gán nhãn, không train</td></tr>
+      <tr><td>Sau FedAvg (Hình 4.9)</td><td>Edge chạy v2 tới khi v3 được phát hành</td><td>Client HEALTHY tự kéo bản mới nhất qua heartbeat</td></tr>
+    </table>
+    <p><b>Đã khớp, không cần lo:</b> Word không còn số "Edge AUC" (câu B4 cũ); độ trễ Cloud đo HTTP localhost thật và Word đã ghi rõ (câu B5 cũ); Fidelity± đúng định nghĩa Yuan.</p>`},
+  { t:'Nên làm gì', tags:['lech','hoi'], b:`
+    <div class="key"><b>Khuyến nghị:</b> cập nhật Word theo code rồi chạy lại các phần bị ảnh hưởng của Chương 4 (benchmark 3 phương pháp, Kịch bản 1 với Hybrid_Rollout, Kịch bản 2 với Edge tự train, Bảng 4.10). Hội đồng đọc báo cáo rồi xem demo: nếu demo khác báo cáo, câu đầu tiên sẽ là "cái nào là thật?".</div>
+    <p>Nếu không kịp chạy lại: chuẩn bị sẵn một câu nói thật, ví dụ "Sau khi nộp báo cáo, nhóm chuyển huấn luyện lại xuống Edge để đúng tinh thần FL và bỏ Edge_GradXInput vì trên lưu lượng live nó gần như không chấm vào kẻ tấn công; số liệu trong báo cáo đo ở bản trước." — và đừng trình bày số của bản cũ như số của bản mới.</p>`,
+    q:[
+      ['Hội đồng hỏi: "Báo cáo ghi Edge_GradXInput nhanh và thuần mô hình, sao giờ bỏ?"', `Trên đồ thị test UNSW nó cho đồ thị con thưa nhất (Sparsity 82%), nhưng Fidelity+ chỉ 0,35 và Fidelity− 0,33; trên cửa sổ live, gần như 0% điểm của nó rơi vào cạnh của kẻ tấn công thật, nên không dùng được để chọn nguồn chặn. Hybrid_Rollout tuy có heuristic nhưng chỉ đúng nguồn và nhanh tương đương, nên được dùng cho cả hai nhánh; GNNExplainer giữ cho báo cáo sự cố.`]
+    ]}
+]},
+
+/* ---------------- 15 ---------------- */
+{ t:'Hội đồng giả lập: 3 vai, câu hỏi đào sâu', tags:['hoi'], c:[
+  { t:'Vai học máy', tags:['hoi'], q:[
+    ['"Mô hình của em chính xác 96,25%, vậy có tốt hơn các bài báo khác trên Bot-IoT không?"', `Không so trực tiếp được: khác cách chia (theo thời gian, theo client), khác đơn vị mẫu (cửa sổ đồ thị chứ không phải luồng), và tập Normal rất nhỏ. Con số thận trọng nên dùng là 93,75% khi chạy lại pipeline. Đóng góp của đồ án nằm ở vòng đời hệ thống, không phải kỷ lục độ chính xác.`],
+    ['"Em có ablation không? Bỏ max pool, bỏ GATv2, bỏ từng thành phần OOD thì sao?"', `Chưa có ablation đầy đủ; chỉ có Pure_Attention_Rollout làm ablation cho XAI. Nói rõ đây là hạn chế và liệt kê thí nghiệm sẽ làm: GCN/SAGE thay GATv2, chỉ mean pool, OOD chỉ cosine / chỉ hành vi / chỉ năng lượng, đo AUROC OOD.`],
+    ['"Tại sao không dùng softmax threshold hay Mahalanobis cho OOD?"', `Softmax threshold kém vì softmax tự tin cả với mẫu lạ (99,1% ở Hình 4.10). Mahalanobis cần ma trận hiệp phương sai ổn định trong 128 chiều, khó với vài chục mẫu mỗi lớp, nhất là lớp mới. Thiết kế dùng cosine + L2 hành vi + năng lượng/entropy là đơn giản, gộp được giữa client mà không cần dữ liệu thô. Chưa có so sánh định lượng giữa các cách.`],
+    ['"LwF của em có teacher là mô hình nào? Teacher có biết lớp mới không?"', `Teacher là v(t) đã mở rộng, chụp ở đầu vòng 1 và giữ nguyên qua các vòng; KD chỉ tính trên các lớp cũ (cột 0..K−1) nên teacher không cần biết lớp mới. Mục đích: giữ phân phối dự đoán trên lớp cũ không đổi.`],
+    ['"Nếu SOC gán một biến thể vào lớp đã có thì sao?"', `MERGE_VARIANT (<code>--existing-class</code>): không mở rộng đầu ra, target là lớp đó; vẫn train FCIL và qua Gate như thường. RCA gợi ý MERGE_VARIANT khi khớp hồ sơ lớp gốc ≥ 0,72.`]
+  ]},
+  { t:'Vai mạng và an ninh', tags:['hoi'], q:[
+    ['"Kẻ tấn công biết hệ thống có thể né không?"', `Có vài cách: tấn công chậm dưới ngưỡng Gateway (chỉ chiếm 70% Pool) thì không thỏa điều kiện kép, dù cũng chưa làm sập dịch vụ; bắt chước hành vi nền để lọt OOD; hoặc đầu độc qua FL nếu chiếm được một client. Hướng: ngưỡng thích nghi, giới hạn tốc độ theo nguồn, gộp bền vững, giám sát drift.`],
+    ['"Em chặn theo IP — nếu nhiều thiết bị sau NAT dùng chung IP thì sao?"', `Đó là lý do mặc định là chặn phẫu thuật (chỉ vô hiệu cơ chế tấn công, ví dụ hạn chót header 0,25 s) chứ không cắt toàn bộ IP; thiết bị hợp lệ sau cùng NAT gửi request nhanh vẫn được phục vụ. Chế độ chặn hẳn IP chỉ là tùy chọn.`],
+    ['"Kênh giữa Edge và Cloud có an toàn không?"', `Hiện chưa: HTTP/WS/gRPC trong lab chưa có mTLS, chưa xác thực client mạnh. Mô hình đe dọa của đồ án giả định hạ tầng tin cậy, kẻ tấn công ở phía lưu lượng IoT. Hướng: mTLS cho Flower và WebSocket, Secure Aggregation.`],
+    ['"Em nói 0 IP thô — chứng minh thế nào?"', `Ba lớp: tệp staged trên Server không có <code>ip_list</code> (test 03); bản đồ thị con gửi Cloud có display_label rỗng, nút là mã HMAC (test subgraph); và Server quét lại toàn bộ JSON nhận được bằng regex IPv4, ghi số lượng vào <code>privacy_audits</code> (Kịch bản 2: 0). Nhưng "0 IP thô" không có nghĩa là không rò rỉ thông tin nào.`],
+    ['"Slowloris khác SYN flood thế nào? Vì sao một cái cần Scapy, một cái không?"', `SYN flood ở L4: gửi SYN không hoàn tất bắt tay, làm đầy hàng đợi SYN của hệ điều hành; ứng dụng không thấy gì → cần bắt gói. Slowloris ở L7: hoàn tất TCP rồi giữ request HTTP dang dở, chiếm khe kết nối của ứng dụng → Gateway thấy trực tiếp (Pool, 503).`]
+  ]},
+  { t:'Vai phương pháp thực nghiệm', tags:['hoi'], q:[
+    ['"Mỗi kịch bản em chạy mấy lần? Phương sai bao nhiêu?"', `Kịch bản Kali chạy một lần; benchmark 12 đồ thị/miền. Chưa có phương sai — hạn chế phải nhận. Bằng chứng tái lập duy nhất là Bảng 4.8 (lần Kali gần trùng ca tự động) ở bản Cloud train; code hiện tại cho thấy Gate không ổn định (v2 đạt 8/11), nên báo cáo tỉ lệ là trung thực hơn một con số.`],
+    ['"Tập Gate 96 đồ thị có đủ lớn không?"', `Không thật sự: mỗi đồ thị ≈ 1,04 điểm %; Base 95,83% nghĩa là sai đúng 4/96, chạm ngưỡng. Kết quả Gate vì thế dao động theo từng đồ thị. Nên tăng tập val giữ riêng và báo khoảng tin cậy (ví dụ Wilson).`],
+    ['"Vì sao 16 luồng lại chậm hơn 1 luồng?"', `Đồ thị chỉ ~40 cạnh, mỗi phép toán quá nhỏ; chi phí chia việc và đồng bộ giữa 16 luồng lớn hơn phần tính song song tiết kiệm được. Với GPU hoặc gom nhiều đồ thị thành lô, kết luận có thể đảo ngược.`],
+    ['"Kết quả 93,75% có phải kiểm định độc lập không?"', `Không nên gọi vậy. Cùng seed, cùng cách chia seq, cùng 75/25 như notebook; khác chủ yếu ở cách lấy mẫu cửa sổ và nhiễu. Gọi đúng là kiểm tra khả năng tái lập của pipeline.`]
+  ]}
+]},
+
+/* ---------------- 16 ---------------- */
+{ t:'Câu nói cần tránh và cách nói thay', tags:['bay'], b:`
+  <table>
+    <tr><th>Đừng nói</th><th>Nói thay</th></tr>
+    <tr><td>"Bảo mật tuyệt đối", "không rò rỉ gì"</td><td>"0 địa chỉ IPv4 thô và 0 byte payload rời Edge ở pha vận hành; cấu trúc và đặc trưng vẫn có thể lộ thông tin."</td></tr>
+    <tr><td>"Đạt Differential Privacy"</td><td>"Nhiễu Gauss σ = 0,05 lấy cảm hứng từ DP; chưa cắt chuẩn L2, chưa kế toán (ε, δ)."</td></tr>
+    <tr><td>"Attention Rollout" (khi nói về Hybrid)</td><td>"Hybrid_Rollout: 35% chú ý GATv2 + 65% khoảng cách tới Normal."</td></tr>
+    <tr><td>"Fidelity− cao là tốt"</td><td>"Fidelity+ cao là tốt, Fidelity− gần 0 là tốt."</td></tr>
+    <tr><td>"Kiểm định độc lập đạt 93,75%"</td><td>"Chạy lại pipeline đạt 93,75%; chưa phải tập độc lập."</td></tr>
+    <tr><td>"Phát hiện được mọi tấn công zero-day"</td><td>"Vòng khép kín phát hiện → học lại → phòng thủ chạy được với Slowloris; đặc trưng do Gateway sinh."</td></tr>
+    <tr><td>"Dữ liệu chưa bao giờ rời Edge"</td><td>"Lưu lượng vận hành không rời Edge; bước dựng thí nghiệm (prepare-data) chạy trên Server."</td></tr>
+    <tr><td>"FL tốt hơn Local 10 điểm"</td><td>"FL đạt mức đó mà không gom dữ liệu; chênh lệch một phần do nhiều dữ liệu hơn."</td></tr>
+    <tr><td>"Phát hiện OOD với độ tin cậy 99,1%"</td><td>"99,1% là softmax của lớp đã biết gần nhất, chính vì thế mới cần OOD."</td></tr>
+    <tr><td>"Hot-reload dưới 1 ms"</td><td>"Đổi con trỏ snapshot dưới 1 ms; nạp checkpoint qua HTTP lâu hơn."</td></tr>
+    <tr><td>"7 nhóm sự cố" (khi bị hỏi chi tiết)</td><td>"7 hình thái tấn công, 8 nhánh phát hiện trong code."</td></tr>
+    <tr><td>"Cloud huấn luyện lại" (nếu demo code mới)</td><td>"Các Nút Biên tự huấn luyện; Cloud mở rộng đầu ra, gộp trọng số và kiểm định."</td></tr>
+    <tr><td>"MITRE khớp 96,9% nên phân loại chính xác 96,9%"</td><td>"Mức giống hồ sơ định nghĩa sẵn, dùng để gợi ý cho SOC."</td></tr>
+  </table>`},
+
+/* ---------------- 17 ---------------- */
+{ t:'Tính tay và thẻ nhớ nhanh', tags:['tinh'], c:[
+  { t:'Bài tính tay (làm ra giấy rồi mới xem đáp án)', tags:['tinh'], q:[
+    ['Đếm số tham số BotnetGAT với K = 4.', `node_encoder 4×64+64 = 320; edge_encoder 10×64+64 = 704; gat1: lin_l 128×256+256 = 33.024, lin_r 33.024, lin_edge 10×256 = 2.560, att 256, bias 256 → 69.120; norm1 512; gat2: lin_l 256×64+64 = 16.448, lin_r 16.448, lin_edge 640, att 64, bias 64 → 33.664; norm2 128; classifier.0 128×64+64 = 8.256; classifier.1 128; classifier.4 64×4+4 = 260. Tổng <b>113.092</b>. K = 5 thì 113.157.`],
+    ['FedAvg: n = (320, 320, 160), w = (0,5; 0,2; 0,8). Kết quả?', `(320×0,5 + 320×0,2 + 160×0,8) / 800 = (160 + 64 + 128) / 800 = <b>0,44</b>.`],
+    ['P(G) = 0,95; P(G∖G_S) = 0,15; P(G_S) = 0,93. Tính Fidelity±.', `Fidelity+ = 0,95 − 0,15 = <b>0,80</b> (cao, tốt); Fidelity− = 0,95 − 0,93 = <b>0,02</b> (gần 0, tốt).`],
+    ['Gate: 96 đồ thị base, ngưỡng 95%. Sai tối đa bao nhiêu? 91/96 có qua không?', `0,95 × 96 = 91,2 → cần ≥ 92 đúng → sai tối đa <b>4</b>. 91/96 = 94,79% → <b>trượt</b>.`],
+    ['Lớp mới: 20 đồ thị, ngưỡng 90%. Sai tối đa?', `0,9 × 20 = 18 → sai tối đa <b>2</b>.`],
+    ['d_beh = 4,10, r_beh = 2,56, d_cos = 0,291, r_cos = 0,199. Lý do OOD nào thỏa?', `1,18 × 2,56 = 3,02 < 4,10 → lý do 1. d_cos > r_cos và d_beh > r_beh → lý do 2. (Lý do 3, 4 cần thêm bất định cao.)`],
+    ['Đồ thị 5 luồng K→G ×3, S→G, G→S: tính x.', `K [0,6; 0; srate TB của 3 cạnh; 0]; G [0,2; 0,8; srate cạnh G→S; drate TB 4 cạnh vào]; S [0,2; 0,2; srate S→G; drate G→S].`],
+    ['Tốc độ học thực tế của thân, lớp chiếu, đầu ra ở vòng 1 với nạn nhân?', `3,6·10⁻⁵; 6·10⁻⁴; 3·10⁻³ (lr_scale = 1 × 1). Peer nhân thêm 0,70; vòng 5 nhân ~0,32.`],
+    ['Z-score stddev = +31,54 với TB Normal −0,4754, std 0,2924. TB sự cố?', `−0,4754 + 31,54 × 0,2924 ≈ <b>8,75</b> (đơn vị đã chuẩn hóa).`],
+    ['Hàng Slowloris vòng 2: giả sử nạn nhân n = 348, hai peer n = 280 (trọng số 0,1×). Tỉ trọng?', `Mẫu số 348 + 28 + 28 = 404 → nạn nhân ≈ 0,86; mỗi peer ≈ 0,07.`]
+  ]},
+  { t:'Thẻ nhớ: các con số phải thuộc', tags:['so'], b:`
+    <table>
+      <tr><th>Con số</th><th>Là gì</th></tr>
+      <tr><td>24 / 16 / 128</td><td>Pool kết nối / Body Buffer / hàng đợi UDP của Gateway</td></tr>
+      <tr><td>4 / 10 / 64 / 128</td><td>đặc trưng nút / cạnh / chiều ẩn / chiều nhúng sau gộp kép</td></tr>
+      <tr><td>28 / 113.092</td><td>số tensor / số tham số BotnetGAT 4 lớp</td></tr>
+      <tr><td>477 / 90.477</td><td>luồng Normal / tổng luồng sau lọc</td></tr>
+      <tr><td>35–50 (live 35–48)</td><td>số luồng mỗi cửa sổ</td></tr>
+      <tr><td>3 × 400; 320/80; 240; 192/96</td><td>đồ thị mỗi client; train/test; global test; replay train/val</td></tr>
+      <tr><td>96,25% / 93,75% / 86,25%</td><td>FL đỉnh / chạy lại pipeline / Local</td></tr>
+      <tr><td>98,75 / 93,75 / 88,75</td><td>độ chính xác v1 trên client1/2/3</td></tr>
+      <tr><td>15 s</td><td>cửa sổ "OOD gần đây" của điều kiện kép</td></tr>
+      <tr><td>0,97 · 1,28 / 1,32 · 1,18 · 1,25 · 0,55</td><td>phân vị bán kính · biên cos/hành vi · hệ số OOD nặng · ngoại lệ lớp mới (bán kính, độ tin cậy)</td></tr>
+      <tr><td>0,35 / 0,65</td><td>trọng số chú ý / khoảng cách Normal trong Hybrid_Rollout</td></tr>
+      <tr><td>0,5 · 120 · 80</td><td>ngưỡng cạnh quan trọng · epoch GNNExplainer benchmark · epoch khi báo cáo sự cố</td></tr>
+      <tr><td>σ 0,05 / 32 byte</td><td>nhiễu riêng tư / muối HMAC</td></tr>
+      <tr><td>95% / 90%</td><td>ngưỡng Gate base / lớp mới</td></tr>
+      <tr><td>5 × 3</td><td>vòng FL × epoch cục bộ mặc định khi học lớp mới</td></tr>
+      <tr><td>2,7 s · 82,9% · 96,9%</td><td>OOD → cô lập · tỉ lệ cạnh bị cắt · điểm khớp MITRE (INC-001)</td></tr>
+      <tr><td>0,8094 / 0,5304</td><td>Fidelity+ TB của GNNExplainer / Hybrid_Rollout</td></tr>
+      <tr><td>~3,8×</td><td>Edge 1 luồng nhanh hơn Cloud E2E (localhost)</td></tr>
+      <tr><td>91,25% / 87,50% → 93,33%</td><td>FedEval client2/client3 sau v2 → FedEval sau FedAvg v3</td></tr>
+      <tr><td>94,79% = 91/96</td><td>Base của bản 6 lớp bị Gate chặn</td></tr>
+    </table>`}
+]}
+
+];
+
+/* ============================================================
+   HIỂN THỊ
+   ============================================================ */
+const KEY = 'tnver5-ontap-v1';
+let st = {};
+try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { st = {}; }
+st.done = st.done || {};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+
+const TAGS = {
+  hoi:['Hay hỏi','t-hoi'], bay:['Bẫy','t-bay'], so:['Số liệu','t-so'], code:['Code','t-code'],
+  tinh:['Tính tay','t-tinh'], lech:['Lệch báo cáo','t-lech'], moi:['Mới 21/12','t-moi']
+};
+const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase();
+const textOf = h => { const d = document.createElement('div'); d.innerHTML = h || ''; return d.textContent; };
+
+function annotate(root, seen){
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: t => {
+    for (let p = t.parentElement; p && p !== root; p = p.parentElement) {
+      if (p.tagName === 'CODE' || p.tagName === 'A' || p.classList.contains('g') || p.classList.contains('qmark')) return NodeFilter.FILTER_REJECT;
+    }
+    return NodeFilter.FILTER_ACCEPT;
+  }});
+  const texts = []; while (walker.nextNode()) texts.push(walker.currentNode);
+  texts.forEach(tn => {
+    const s = tn.nodeValue; let m, last = 0, frag = null;
+    GLOSS_RE.lastIndex = 0;
+    while ((m = GLOSS_RE.exec(s))) {
+      const id = GLOSS_MAP.get(m[0]);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      frag = frag || document.createDocumentFragment();
+      frag.appendChild(document.createTextNode(s.slice(last, m.index)));
+      const sp = document.createElement('span'); sp.className = 'g'; sp.dataset.g = id; sp.tabIndex = 0; sp.textContent = m[0];
+      frag.appendChild(sp); last = m.index + m[0].length;
+    }
+    if (frag) { frag.appendChild(document.createTextNode(s.slice(last))); tn.parentNode.replaceChild(frag, tn); }
+  });
+}
+
+const nodes = [];
+function build(n, path, depth, parent){
+  n.id = path.join('.');
+  n.depth = depth;
+  n.kids = [];
+  n.parentNode = parent;
+  const det = document.createElement('details');
+  det.className = 'node d' + depth;
+  det.id = 'n' + n.id.replace(/\./g, '-');
+  const sum = document.createElement('summary');
+  let html = '<span class="num">' + n.id + '</span><span class="ttl">' + n.t + '</span>';
+  (n.tags || []).forEach(k => { if (TAGS[k]) html += '<span class="tag ' + TAGS[k][1] + '">' + TAGS[k][0] + '</span>'; });
+  const isLeaf = !(n.c && n.c.length);
+  html += isLeaf ? '<span class="chk" role="checkbox" tabindex="0" title="Đánh dấu đã nắm"></span>' : '<span class="cnt"></span>';
+  sum.innerHTML = html;
+  det.appendChild(sum);
+  const ct = document.createElement('div');
+  ct.className = 'content';
+  if (n.b) { const b = document.createElement('div'); b.className = 'body'; b.innerHTML = n.b; ct.appendChild(b); }
+  if (n.q && n.q.length) {
+    const qs = document.createElement('div'); qs.className = 'qas';
+    n.q.forEach(([q, a]) => {
+      const card = document.createElement('div'); card.className = 'qa';
+      card.innerHTML = '<div class="q"><span class="qmark">Hỏi</span>' + q + '</div><details class="ans"><summary>Xem đáp án</summary><div class="a">' + a + '</div></details>';
+      qs.appendChild(card);
+    });
+    ct.appendChild(qs);
+  }
+  if (String(path[0]) !== 'A') {
+    // gạch chân chấm lần xuất hiện đầu tiên của mỗi thuật ngữ trong mục này
+    const seen = new Set();
+    ct.querySelectorAll(':scope > .body, :scope > .qas .q, :scope > .qas .a').forEach(el => annotate(el, seen));
+    if (isLeaf && String(path[0]) !== '0') {
+      const ids = glossFind((n.b || '') + ' ' + (n.q || []).map(x => x[0] + ' ' + x[1]).join(' '));
+      if (ids.length) {
+        const d = document.createElement('details'); d.className = 'terms';
+        d.innerHTML = '<summary>Từ cần biết trong mục này (' + ids.length + ')</summary><ul>' +
+          ids.map(id => '<li><a href="#g-' + id + '" class="gl-link"><b>' + GBY[id].k + '</b></a>: ' + GBY[id].s + '</li>').join('') + '</ul>';
+        ct.insertBefore(d, ct.firstChild);
+      }
+    }
+  }
+  if (!isLeaf) {
+    const ch = document.createElement('div'); ch.className = 'children';
+    n.c.forEach((c, i) => { n.kids.push(c); build(c, path.concat(i + 1), depth + 1, n); ch.appendChild(c.el); });
+    ct.appendChild(ch);
+  }
+  det.appendChild(ct);
+  n.el = det;
+  n.leaf = isLeaf;
+  n.text = fold(n.t + ' ' + textOf(n.b) + ' ' + (n.q || []).map(x => textOf(x[0]) + ' ' + textOf(x[1])).join(' '));
+  if (isLeaf) {
+    const chk = sum.querySelector('.chk');
+    const toggle = e => { e.preventDefault(); e.stopPropagation(); st.done[n.id] = !st.done[n.id]; if (!st.done[n.id]) delete st.done[n.id]; save(); refresh(); };
+    chk.addEventListener('click', toggle);
+    chk.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') toggle(e); });
+  }
+  nodes.push(n);
+}
+
+const tree = document.getElementById('tree');
+let branchNo = 0;
+T.forEach(n => { build(n, [n.key !== undefined ? n.key : ++branchNo], 0, null); if (n.cls) n.el.classList.add(n.cls); tree.appendChild(n.el); });
+
+function leavesOf(n){ return n.leaf ? [n] : n.kids.flatMap(leavesOf); }
+
+const map = document.getElementById('map');
+T.forEach(n => {
+  const b = document.createElement('button');
+  b.className = 'chip';
+  b.innerHTML = '<b>' + n.id + '</b><span>' + n.t + '<small></small></span>';
+  b.addEventListener('click', () => {
+    let p = n; p.el.open = true;
+    n.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  if (n.cls) b.classList.add(n.cls);
+  n.chip = b;
+  map.appendChild(b);
+});
+
+function refresh(){
+  const all = nodes.filter(n => n.leaf);
+  const done = all.filter(n => st.done[n.id]).length;
+  document.getElementById('progTxt').textContent = done + '/' + all.length + ' mục đã nắm';
+  document.getElementById('progBar').style.width = (all.length ? (100 * done / all.length) : 0) + '%';
+  nodes.forEach(n => {
+    const s = n.el.querySelector(':scope > summary');
+    if (n.leaf) {
+      s.querySelector('.chk').classList.toggle('done', !!st.done[n.id]);
+      s.querySelector('.chk').setAttribute('aria-checked', st.done[n.id] ? 'true' : 'false');
+    } else {
+      const L = leavesOf(n); const d = L.filter(x => st.done[x.id]).length;
+      const c = s.querySelector('.cnt'); c.textContent = d + '/' + L.length; c.classList.toggle('full', d === L.length);
+    }
+  });
+  T.forEach(n => {
+    const L = leavesOf(n); const d = L.filter(x => st.done[x.id]).length;
+    n.chip.querySelector('small').textContent = d + '/' + L.length + ' đã nắm';
+    n.chip.classList.toggle('full', d === L.length);
+  });
+  applyFilters();
+}
+
+let todoOnly = false;
+const qInput = document.getElementById('q');
+function applyFilters(){
+  const terms = fold(qInput.value.trim()).split(/\s+/).filter(Boolean);
+  const searching = terms.length > 0;
+  function walk(n){
+    const self = searching ? terms.every(t => n.text.includes(t)) : true;
+    let anyKid = false;
+    n.kids.forEach(k => { if (walk(k)) anyKid = true; });
+    let vis;
+    if (n.leaf) {
+      vis = self && !(todoOnly && st.done[n.id]);
+    } else {
+      vis = anyKid || (searching && self && !todoOnly);
+    }
+    n.el.hidden = !vis;
+    n.el.classList.toggle('hit', searching && self);
+    if (searching && vis) n.el.open = true;
+    return vis;
+  }
+  T.forEach(walk);
+}
+qInput.addEventListener('input', applyFilters);
+
+document.getElementById('bOpen').onclick = () => nodes.forEach(n => n.el.open = true);
+document.getElementById('bClose').onclick = () => nodes.forEach(n => n.el.open = false);
+const bAns = document.getElementById('bAns');
+bAns.onclick = () => {
+  const on = !bAns.classList.contains('on');
+  bAns.classList.toggle('on', on);
+  bAns.textContent = on ? 'Ẩn mọi đáp án' : 'Hiện mọi đáp án';
+  document.querySelectorAll('details.ans').forEach(d => d.open = on);
+};
+const bTodo = document.getElementById('bTodo');
+bTodo.onclick = () => { todoOnly = !todoOnly; bTodo.classList.toggle('on', todoOnly); applyFilters(); };
+document.getElementById('bReset').onclick = () => {
+  if (confirm('Xóa toàn bộ dấu "đã nắm"?')) { st.done = {}; save(); refresh(); }
+};
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== qInput) { e.preventDefault(); qInput.focus(); }
+  if (e.key === 'Escape' && document.activeElement === qInput) { qInput.value = ''; applyFilters(); qInput.blur(); }
+});
+/* ---- giải nghĩa thuật ngữ: khung nổi khi rê chuột hoặc bấm vào chữ gạch chân chấm ---- */
+const pop = document.createElement('div'); pop.id = 'gpop'; pop.hidden = true; document.body.appendChild(pop);
+let popFor = null, hideT = null;
+function showPop(el){
+  const g = GBY[el.dataset.g]; if (!g) return;
+  clearTimeout(hideT);
+  if (popFor === el && !pop.hidden) return;
+  pop.innerHTML = '<div class="gp-h"><b>' + g.k + '</b>' + (g.full ? ' <i>(' + g.full + ')</i>' : '') + '</div><div>' + g.s + '</div>' +
+    '<a href="#g-' + g.id + '" class="gl-link">Xem giải thích đầy đủ ở mục ' + g.node + ' →</a>';
+  pop.hidden = false;
+  const vw = document.documentElement.clientWidth, w = Math.min(380, vw - 16);
+  pop.style.width = w + 'px';
+  const r = el.getBoundingClientRect();
+  pop.style.left = (Math.max(8, Math.min(r.left, vw - 8 - w)) + window.scrollX) + 'px';
+  const ph = pop.offsetHeight;
+  const below = r.bottom + 6 + ph <= window.innerHeight || r.top < ph + 12;
+  pop.style.top = ((below ? r.bottom + 6 : r.top - ph - 6) + window.scrollY) + 'px';
+  popFor = el;
+}
+function hidePop(){ pop.hidden = true; popFor = null; }
+function goGloss(id){
+  const t = document.getElementById(id); if (!t) return;
+  hidePop();
+  qInput.value = '';
+  if (todoOnly) { todoOnly = false; bTodo.classList.remove('on'); }
+  applyFilters();
+  for (let p = t; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+  t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash');
+}
+document.addEventListener('mouseover', e => {
+  const t = e.target; if (!(t instanceof Element)) return;
+  const el = t.closest('.g');
+  if (el) { showPop(el); return; }
+  if (t.closest('#gpop')) { clearTimeout(hideT); return; }
+  if (popFor) { clearTimeout(hideT); hideT = setTimeout(hidePop, 300); }
+});
+document.addEventListener('click', e => {
+  const t = e.target; if (!(t instanceof Element)) return;
+  const l = t.closest('.gl-link');
+  if (l) { e.preventDefault(); goGloss(l.getAttribute('href').slice(1)); return; }
+  const el = t.closest('.g');
+  if (el) { e.preventDefault(); showPop(el); return; }
+  if (!t.closest('#gpop')) hidePop();
+});
+document.addEventListener('focusin', e => { if (e.target instanceof Element && e.target.classList.contains('g')) showPop(e.target); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hidePop(); });
+window.addEventListener('resize', hidePop);
+
+window.addEventListener('beforeprint', () => {
+  nodes.forEach(n => n.el.open = true);
+  document.querySelectorAll('details.ans').forEach(d => d.open = true);
+});
+
+refresh();
+if (location.hash) { const t = document.querySelector(location.hash); if (t) { let p = t; while (p && p.tagName) { if (p.tagName === 'DETAILS') p.open = true; p = p.parentElement; } t.scrollIntoView(); } }
+</script>
+</body>
+</html>

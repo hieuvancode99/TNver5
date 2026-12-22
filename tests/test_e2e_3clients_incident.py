@@ -81,6 +81,14 @@ def _close_sockets(socks: List[socket.socket]) -> None:
             pass
 
 
+def _wait_until_gateway_calm(runtime, timeout: float = 15.0) -> None:
+    """The attack is over: wait until the victim's gateway no longer reports attack load."""
+    deadline = time.time() + timeout
+    while time.time() < deadline and runtime.flower_client.gateway_pressure() is not None:
+        time.sleep(0.3)
+    assert runtime.flower_client.gateway_pressure() is None, "gateway still under attack load"
+
+
 def _label_and_wait(client: httpx.Client, base_url: str, incident_id: str, body: dict) -> List[dict]:
     """Call `socctl label`'s NDJSON stream and return every event until done/error."""
     events: List[dict] = []
@@ -244,8 +252,24 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
             top_mitre = inc1["mitre_matches"][0]
             assert top_mitre["mitre_id"] == "T1499.001"
 
-            # 6. SOC only labels on the Cloud (`socctl label`); the Edge Clients then train by themselves
-            #    and the newest version is rolled out automatically.
+            # 6a. Slowloris still holds client1's connection pool: the victim refuses to train, so the
+            #     Cloud stops before any FL round and asks to wait for the attack to subside.
+            events = _label_and_wait(
+                client, base_url, "INC-001", {"class_name": "Slowloris", "mitigation_family": "slowloris"}
+            )
+            kinds = [e["event"] for e in events]
+            assert kinds[-1] == "error" and "chịu tải" in events[-1]["detail"], events[-1]
+            assert "round" not in kinds
+            aborted_run = srv_state.list_retrain_runs()[0]
+            assert aborted_run["status"] == "ABORTED"
+
+            # The attack ends: client1's gateway frees its pool and the 5 s windows drain
+            _close_sockets(slow_socks_c1)
+            _wait_until_gateway_calm(edge_runtimes["client1"])
+
+            # 6b. SOC labels again on the Cloud (`socctl label`); the Edge Clients then train by
+            #     themselves (client1 from the OOD subgraphs it saved) and the newest version is
+            #     rolled out automatically.
             events = _label_and_wait(
                 client, base_url, "INC-001", {"class_name": "Slowloris", "mitigation_family": "slowloris"}
             )
@@ -332,6 +356,9 @@ def test_e2e_3clients_m10_and_unknown_attack_defense(tmp_path: Path):
             assert inc2 is not None and inc2["incident_id"] == "INC-002"
             assert inc2["mitre_matches"][0]["mitre_id"] == "T1110"
 
+            # The brute force is over once its 5 s 401 window drains (the account lock stays set
+            # until recover, but it does not count as attack load)
+            _wait_until_gateway_calm(edge_runtimes["client1"])
             events3 = _label_and_wait(
                 client, base_url, "INC-002", {"class_name": "BruteForce", "mitigation_family": "bruteforce"}
             )

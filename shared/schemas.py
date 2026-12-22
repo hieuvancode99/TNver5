@@ -7,6 +7,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from shared.config import FCIL_DEFAULT_EPOCHS, FCIL_DEFAULT_FL_ROUNDS
+
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -161,6 +163,9 @@ class SerializedGraph(BaseModel):
     num_nodes: int
     num_edges: int
     original_edge_count: int = 0
+    # Index of the OOD traffic window (within one incident) this subgraph was pruned from;
+    # re-sampled copies of the same window share it, so the Cloud can hold out whole windows.
+    window_id: int = 0
 
 
 class OODContext(BaseModel):
@@ -234,12 +239,12 @@ class LabelIncidentRequest(BaseModel):
 
 
 class RetrainRequest(BaseModel):
-    epochs: int = Field(default=15, ge=3, le=60)
+    epochs: int = Field(default=FCIL_DEFAULT_EPOCHS, ge=3, le=60)
     backbone_lr: float = Field(default=3e-4, gt=0.0, le=0.05)
     head_lr: float = Field(default=3e-3, gt=0.0, le=0.1)
     # Training runs only on the Edge Clients (Flower Federated FCIL); the Cloud never trains.
     retrain_mode: Literal["federated"] = "federated"
-    fl_rounds: int = Field(default=5, ge=1, le=20)
+    fl_rounds: int = Field(default=FCIL_DEFAULT_FL_ROUNDS, ge=1, le=20)
 
 
 class RetrainEpochMetric(BaseModel):

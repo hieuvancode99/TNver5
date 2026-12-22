@@ -121,7 +121,7 @@ class RetrainRunRecord(Base):
     incident_id: Mapped[str] = mapped_column(String(32), ForeignKey("incidents.incident_id"), index=True)
     target_version: Mapped[int] = mapped_column(Integer, nullable=False)
     class_names: Mapped[List[str]] = mapped_column(JSON, default=list)
-    status: Mapped[str] = mapped_column(String(32), default="RUNNING")  # RUNNING | PASSED | FAILED
+    status: Mapped[str] = mapped_column(String(32), default="RUNNING")  # RUNNING | PASSED | FAILED | ABORTED
     epochs_planned: Mapped[int] = mapped_column(Integer, default=15)
     backbone_lr: Mapped[float] = mapped_column(Float, default=3e-4)
     head_lr: Mapped[float] = mapped_column(Float, default=3e-3)

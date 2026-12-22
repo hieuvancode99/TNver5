@@ -326,6 +326,21 @@ def test_multidomain_incident_aggregation_and_batch_close(tmp_path: Path, monkey
     with pytest.raises(RuntimeError, match="Edge Client"):
         st.retrain_incident("INC-001", RetrainRequest(epochs=12))
 
+    # A victim still under attack load refuses to train: the run is closed ABORTED, never left RUNNING
+    def _victim_under_load(**kw):
+        raise RuntimeError("Client bị tấn công client1 (SERVICE_EXHAUSTION) vẫn đang chịu tải tấn công")
+
+    monkeypatch.setattr(st, "enable_flower", True)
+    monkeypatch.setattr(st.flower, "running", True)
+    monkeypatch.setattr(st.flower, "run_fcil_retrain_rounds", _victim_under_load)
+    with pytest.raises(RuntimeError, match="chịu tải"):
+        st.retrain_incident("INC-001", RetrainRequest(epochs=12))
+    aborted = st.list_retrain_runs()[0]
+    assert aborted["status"] == "ABORTED" and "chịu tải" in aborted["gate_details"]
+    assert aborted["finished_at"] is not None
+    assert st.get_incident("INC-001")["status"] != "RETRAINED"
+    assert st.is_auto_train_running() is False
+
     # Stand-in for the Edge Clients' Federated FCIL rounds (the real rounds run in the e2e test).
     captured = {}
 

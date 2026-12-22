@@ -25,38 +25,55 @@ Hệ thống giám sát và phòng thủ xâm nhập IoT đa miền chạy trên
 
 ---
 
-## 2. Khởi chạy Hệ thống
+## 2. Khởi chạy & Dừng Hệ thống (Thống nhất 1 lệnh)
 
-### Bước 0: Cài đặt thư viện (đã ghim `flwr==1.40.0`)
+### Bước 0: Cài đặt thư viện (chỉ làm 1 lần, đã ghim `flwr==1.40.0`)
 ```powershell
 pip install -r requirements.txt
+# (Tùy chọn) cài CLI `socctl` dùng trực tiếp không cần gõ `.\scripts\socctl.ps1`:
+pip install -e . --no-deps
 ```
+*(Nếu cổng `:5432` trên máy đã bị PostgreSQL cục bộ chiếm, sao chép `.env.example` thành `.env` và đổi `POSTGRES_PORT=5433` cùng cổng trong `DATABASE_URL`.)*
 
-### Bước 1: Bật PostgreSQL 16 trên Docker
-Sao chép `.env.example` thành `.env` (chỉnh `DATABASE_URL` nếu bạn muốn trỏ tới container PostgreSQL sẵn có), hoặc chạy container mới:
-```powershell
-docker compose up -d
-```
-
-### Bước 2: Khởi chạy Cloud Server & 3 Edge Clients
+### Bước 1: Khởi chạy toàn bộ hệ thống bằng 1 lệnh duy nhất
+Chọn **một trong hai cách tương đương** (cả hai đều chạy cùng 1 luồng `scripts/start_all.ps1`):
 ```powershell
 .\scripts\start_all.ps1
+# Hoặc qua SOC CLI:
+socctl up            # (hoặc .\scripts\socctl.ps1 up)
 ```
-*(Tùy chọn nâng cao: chạy PowerShell với quyền Administrator trên máy đã cài Npcap kèm cờ `-EnableScapy` để bật thêm bộ giám sát L3/L4 TCP SYN cho các bài kiểm thử tầng mạng).*
 
-### Bước 3: Chuẩn bị Đồ thị từ CSV & Phân phối tới 3 Client
+Lệnh này tự động thực hiện trọn gói 6 bước:
+1. Tự tạo `.env` từ `.env.example` nếu chưa có.
+2. Kiểm tra chống chạy trùng tiến trình (dùng `-Restart` / `--restart` để khởi động lại sạch).
+3. Mở quy tắc Windows Firewall TCP/UDP `9001–9003` cho IoT Gateways (chỉ hỏi UAC 1 lần nếu chưa có).
+4. Khởi động **PostgreSQL 16** (`docker compose up -d`) và chờ container đạt trạng thái `healthy`.
+5. Khởi chạy **Cloud Server** (`:8000` / `:8080`) rồi **3 Edge Clients** (`client1`..`client3`).
+6. Chờ cả 3 Client kết nối WebSocket, tự chạy `prepare-data` ở lần đầu nếu chưa có `data/staged_graphs/dataset_manifest.json`, sau đó đồng bộ `distribute-data` & in bảng `clients`.
+
+*(Lưu ý Scapy L3/L4 SYN: mặc định đã bật kèm cơ chế fallback an toàn. Muốn bắt gói TCP SYN nửa mở của `nmap -sS` / `hping3 -S`, chạy PowerShell với quyền **Administrator** trên máy đã cài Npcap; muốn tắt hẳn Scapy thì thêm `-DisableScapy` / `--no-scapy`.)*
+
+Các cờ tùy chọn thông dụng:
+- Khởi động lại sạch: `.\scripts\start_all.ps1 -Restart` (hoặc `socctl up --restart`)
+- Không dùng Docker Postgres (dùng SQLite fallback): `.\scripts\start_all.ps1 -SkipPostgres` (hoặc `socctl up --skip-postgres`)
+- Tắt Scapy / bỏ qua bước sync dữ liệu: `.\scripts\start_all.ps1 -DisableScapy -SkipSync` (hoặc `socctl up --no-scapy --skip-sync`)
+
+### Bước 2: Dừng toàn bộ hệ thống
 ```powershell
-.\scripts\socctl.ps1 prepare-data --csv data/UNSW_2018_IoT_Botnet_Final_10_Best.csv --clients 3
-.\scripts\socctl.ps1 distribute-data
-.\scripts\socctl.ps1 clients
+.\scripts\stop_all.ps1                # Hoặc: socctl down
+.\scripts\stop_all.ps1 -StopPostgres  # Hoặc: socctl down --stop-postgres (dừng luôn Docker Postgres)
 ```
 
 ---
 
-## 3. Bộ 11 Lệnh SOC Terminal CLI (`socctl`)
+## 3. Bộ Lệnh SOC Terminal CLI (`socctl`)
+
+*(Có thể chạy trực tiếp `socctl <lệnh>` nếu đã cài `pip install -e . --no-deps`, hoặc `.\scripts\socctl.ps1 <lệnh>`.)*
 
 | Lệnh | Chức năng |
 | :--- | :--- |
+| `socctl up [--restart] [--no-scapy] [--skip-postgres]` | Khởi động trọn gói PostgreSQL 16 + Cloud Server + 3 Edge Clients + tự động chuẩn bị & phân phối dữ liệu. |
+| `socctl down [--stop-postgres]` | Dừng sạch Cloud Server & 3 Edge Clients (thêm `--stop-postgres` để dừng luôn container PostgreSQL). |
 | `socctl prepare-data --csv data/UNSW_2018_IoT_Botnet_Final_10_Best.csv --clients 3` | Đọc CSV, làm sạch, chuẩn hóa riêng từng Client, tạo 3×400 đồ thị + `server_base_replay.pt`, kiểm định `fed_gat_global_model_4cls.pth`. |
 | `socctl distribute-data` | Đẩy gói đồ thị xuống `client1`, `client2`, `client3`, xác minh SHA-256 & đồng bộ Base Prototypes 128 chiều. |
 | `socctl benchmark-xai --samples 12 --gnn-epochs 120` | **[M10]** Đánh giá 3 cấu hình XAI (`GNNExplainer`, `Pure_Attention_Rollout`, `Hybrid_Rollout`) theo chuẩn `Fidelity+ (↑)` / `Fidelity- (↓)` / `Sparsity` / `HitRate` & so sánh độ trễ Edge vs Cloud. |

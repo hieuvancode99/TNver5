@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from shared.config import FCIL_DEFAULT_EPOCHS, FCIL_DEFAULT_FL_ROUNDS
 from shared.schemas import FLRoundRequest, LabelIncidentRequest, RetrainRequest
 
 router = APIRouter(prefix="/api/cli", tags=["SOC CLI Control"])
@@ -99,8 +100,8 @@ async def cli_inspect_incident(incident_id: str, request: Request):
 
 
 class LabelTrainCLIRequest(LabelIncidentRequest):
-    fl_rounds: int = 5
-    epochs: int = 15
+    fl_rounds: int = FCIL_DEFAULT_FL_ROUNDS
+    epochs: int = FCIL_DEFAULT_EPOCHS
 
 
 @router.post("/incidents/{incident_id}/label-stream")

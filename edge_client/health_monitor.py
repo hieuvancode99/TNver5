@@ -120,6 +120,18 @@ class EdgeHealthMonitor:
 
         return None
 
+    def detect_training_pressure(self, t: GatewayTelemetry) -> Optional[TriggerType]:
+        """Is the gateway still under attack load right now? Same thresholds as the trigger.
+
+        Local FCIL training is refused while this returns a condition. The account flags
+        (locked / compromised) are left out: they stay set until `socctl recover`, cost no CPU,
+        and would otherwise block retraining an auth incident until after it is resolved.
+        Brute force that is still running shows up through the 5 s `auth_401_5s` window.
+        """
+        return self.detect_gateway_impact(
+            t.model_copy(update={"account_locked": False, "account_compromised": False})
+        )
+
     def evaluate_dual_condition(
         self, telemetry: GatewayTelemetry
     ) -> Tuple[bool, Optional[TriggerType], Optional[OODContext]]:
